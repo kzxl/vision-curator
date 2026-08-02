@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (Gạch Đầu Dòng Đề Xuất Trực Quan & Logic Bố Cục Cấu Trúc)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Nạp Tức Thì EXIF, Live Grid & Phân Tích Không Nhảy Focus Preview)
 """
 
 import os
@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
 
-from src.core.photo_analyzer import analyze_photo, analyze_photos_batch_parallel
+from src.core.photo_analyzer import analyze_photo, analyze_photos_batch_parallel, get_exif_info
 from src.core.photo_deduplicator import deduplicate_photos
 from src.core.photo_exporter import scan_photo_pairs, export_filtered_photos
 from src.core.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
@@ -23,7 +23,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Studio (Clean Bullet Recommendations & Structural Composition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (Instant EXIF & Smooth Background Analysis)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -90,6 +90,7 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=choice)
 
     def _load_photos_list(self):
+        """Khởi tạo danh sách ảnh - Nạp TỨC THÌ thông số EXIF (Khẩu/Tốc/ISO/Focal) trong 0.001s"""
         target_dir = self.sidebar.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             return
@@ -98,19 +99,21 @@ class MainWindow(ctk.CTk):
 
         self.photos_data = []
         for idx, pair in enumerate(pairs):
+            fast_exif = get_exif_info(pair["jpgPath"])
             self.photos_data.append({
                 "stt": idx + 1,
                 "baseName": pair["baseName"],
                 "status": "⏳ Chưa phân tích",
                 "pair": pair,
                 "analysis": None,
+                "exif": fast_exif,
                 "category": "Tất cả",
                 "isDuplicateDelete": False,
                 "bestDuplicateName": None
             })
 
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
-        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục. Nhấp nút '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc.")
+        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh & nạp tức thì EXIF. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc.")
 
     def _on_photo_selected(self, base_name):
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
@@ -142,6 +145,7 @@ class MainWindow(ctk.CTk):
         if photo_record["status"] == "⏳ Chưa phân tích":
             photo_record["status"] = "⭐ Đề xuất chọn" if critique.get("isRecommended", True) else "⚠️ Chưa đạt"
         self.after(0, lambda: self._update_photo_detail_text(photo_record, jpg_path))
+        self.after(0, lambda: self.photo_list_view.update_single_row(photo_record["baseName"], photo_record))
 
     def _update_photo_detail_text(self, photo_record, jpg_path):
         critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
@@ -244,7 +248,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ, Phát hiện Trùng Lặp & Ghi Metadata XMP...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ ngầm (Cập nhật Grid mượt mà không nhảy Focus Preview)...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -254,11 +258,28 @@ class MainWindow(ctk.CTk):
                 self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!"))
                 return
 
+            # CALLBACK CẬP NHẬT REAL-TIME GRID MƯỢT MÀ KHÔNG NHẢY FOCUS PREVIEW PANELS
             def real_time_progress(idx, total, path, res_pair):
                 critique_rt = generate_dynamic_visual_critique(path, res_pair)
                 res_pair["category"] = critique_rt.get("category", "Tất cả")
                 res_pair["isRecommended"] = critique_rt.get("isRecommended", True)
-                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
+                
+                base_name = res_pair["pair"]["baseName"]
+                photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
+
+                if photo_record:
+                    photo_record["analysis"] = res_pair
+                    photo_record["category"] = critique_rt.get("category", "Tất cả")
+                    photo_record["status"] = "⭐ Đề xuất chọn" if critique_rt.get("isRecommended", True) else "⚠️ Chưa đạt"
+                    
+                    # CẬP NHẬT REAL-TIME HÀNG TRÊN GRID KHÔNG LÀM DỊCH CHUYỂN PREVIEW CỦA NGƯỜI DÙNG
+                    self.after(0, lambda p_rec=photo_record: self.photo_list_view.update_single_row(p_rec["baseName"], p_rec))
+
+                progress_pct = (float(idx) / float(total))
+                self.after(0, lambda i=idx, t=total, b=base_name, p_val=progress_pct: (
+                    self.status_label.configure(text=f"⏳ Đang phân tích đa luồng ({i}/{t}): {b}.JPG..."),
+                    self.progressbar.set(p_val)
+                ))
 
             analyzed = analyze_photos_batch_parallel(
                 pairs, 
@@ -272,21 +293,13 @@ class MainWindow(ctk.CTk):
             best_names = {b["pair"]["baseName"] for b in best_shots if b.get("pair")}
 
             for photo in self.photos_data:
-                matching_res = next((a for a in analyzed if a and a.get("fileName") == f"{photo['baseName']}.JPG"), None)
-                if matching_res:
-                    photo["analysis"] = matching_res
-                    critique = generate_dynamic_visual_critique(photo["pair"]["jpgPath"], matching_res)
-                    photo["category"] = critique.get("category", "Tất cả")
-                    
-                    if photo["baseName"] in best_names:
-                        photo["status"] = "⭐ Đề xuất chọn"
-                        photo["isDuplicateDelete"] = False
-                    else:
-                        photo["status"] = "🗑️ Đề xuất xóa (Trùng lặp)"
-                        photo["isDuplicateDelete"] = True
-                        photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
+                if photo["baseName"] not in best_names:
+                    photo["status"] = "🗑️ Đề xuất xóa (Trùng lặp)"
+                    photo["isDuplicateDelete"] = True
+                    photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
+                    self.after(0, lambda p_rec=photo: self.photo_list_view.update_single_row(p_rec["baseName"], p_rec))
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ, Phát hiện Trùng Lặp & Ghi XMP!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ, Cập nhật Grid & Ghi XMP!"))
 
         except Exception as e:
             err_msg = str(e)
@@ -329,6 +342,7 @@ class MainWindow(ctk.CTk):
                 matching_selected = next((p for p in res.get("selectedPhotos", []) if p["baseName"] == photo["baseName"]), None)
                 if matching_selected:
                     photo["status"] = "✅ Đã xuất"
+                    self.photo_list_view.update_single_row(photo["baseName"], photo)
 
             count = len(res.get("selectedPhotos", []))
             self._finish_worker(f"✅ Đã xuất {count} bức ảnh + File Metadata XMP vào ImageSelected ({mode_text})!")

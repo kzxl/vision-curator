@@ -1,5 +1,5 @@
 """
-src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview, TQI (0-100) & Badge trạng thái
+src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview, TQI (0-100) & Real-time Row Updates
 """
 
 import tkinter as tk
@@ -11,6 +11,8 @@ class PhotoListView(ctk.CTkFrame):
         super().__init__(master, corner_radius=6)
 
         self.on_photo_selected = on_photo_selected
+        self.item_map = {}  # Map baseName -> tree item id
+
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
@@ -36,15 +38,15 @@ class PhotoListView(ctk.CTkFrame):
         self.tree.heading("TrạngThái", text="Trạng Thái Chọn")
         self.tree.heading("TQI", text="TQI (0-100)")
         self.tree.heading("ĐộNét", text="Độ Nét Focal")
-        self.tree.heading("EXIF", text="Khẩu / Tốc / ISO")
+        self.tree.heading("EXIF", text="Khẩu / Tốc / ISO / Focal")
         self.tree.heading("Sao", text="Đánh Giá")
 
         self.tree.column("STT", width=35, anchor="center")
-        self.tree.column("TênFile", width=110, anchor="w")
-        self.tree.column("TrạngThái", width=110, anchor="center")
+        self.tree.column("TênFile", width=105, anchor="w")
+        self.tree.column("TrạngThái", width=125, anchor="center")
         self.tree.column("TQI", width=75, anchor="center")
         self.tree.column("ĐộNét", width=70, anchor="center")
-        self.tree.column("EXIF", width=145, anchor="w")
+        self.tree.column("EXIF", width=155, anchor="w")
         self.tree.column("Sao", width=65, anchor="center")
 
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
@@ -69,8 +71,10 @@ class PhotoListView(ctk.CTkFrame):
         """Đổ dữ liệu ảnh vào bảng Treeview"""
         for item in self.tree.get_children():
             self.tree.delete(item)
+        self.item_map.clear()
 
         for photo in photos_data:
+            base_name = photo["baseName"]
             status = photo["status"]
 
             if "AISelect" in filter_choice and "AISelect" not in status:
@@ -81,24 +85,67 @@ class PhotoListView(ctk.CTkFrame):
                 continue
 
             analysis = photo.get("analysis")
+            exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
+
+            if exif and exif.get("aperture") != "N/A":
+                exif_str = f"{exif.get('aperture', '')} | {exif.get('shutterSpeed', '')} | ISO {exif.get('iso', '')}"
+                if exif.get("focalLength") and exif.get("focalLength") != "N/A":
+                    exif_str += f" | {exif.get('focalLength')}"
+            else:
+                exif_str = "Chưa có EXIF"
+
             if analysis:
                 tqi = f"{analysis.get('tqi', 70)}/100"
                 sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
-                exif = analysis.get("exif", {})
-                exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
                 stars = "★" * analysis.get("stars", 3)
             else:
                 tqi = "-"
                 sharpness = "-"
-                exif_str = "Chưa phân tích"
                 stars = "-"
 
-            self.tree.insert("", tk.END, values=(
+            item_id = self.tree.insert("", tk.END, values=(
                 photo["stt"],
-                f"{photo['baseName']}.JPG",
+                f"{base_name}.JPG",
                 status,
                 tqi,
                 sharpness,
                 exif_str,
                 stars
             ))
+            self.item_map[base_name] = item_id
+
+    def update_single_row(self, base_name, photo_data):
+        """Cập nhật real-time ngay 1 dòng vừa phân tích xong"""
+        item_id = self.item_map.get(base_name)
+        if not item_id or not self.tree.exists(item_id):
+            return
+
+        status = photo_data["status"]
+        analysis = photo_data.get("analysis")
+        exif = photo_data.get("exif") or (analysis.get("exif") if analysis else {})
+
+        if exif and exif.get("aperture") != "N/A":
+            exif_str = f"{exif.get('aperture', '')} | {exif.get('shutterSpeed', '')} | ISO {exif.get('iso', '')}"
+            if exif.get("focalLength") and exif.get("focalLength") != "N/A":
+                exif_str += f" | {exif.get('focalLength')}"
+        else:
+            exif_str = "Chưa có EXIF"
+
+        if analysis:
+            tqi = f"{analysis.get('tqi', 70)}/100"
+            sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
+            stars = "★" * analysis.get("stars", 3)
+        else:
+            tqi = "-"
+            sharpness = "-"
+            stars = "-"
+
+        self.tree.item(item_id, values=(
+            photo_data["stt"],
+            f"{base_name}.JPG",
+            status,
+            tqi,
+            sharpness,
+            exif_str,
+            stars
+        ))
