@@ -1,77 +1,43 @@
-# QUY TRÌNH CHUẨN (SOP) LỌC ÁNH, LOẠI TRÙNG & XUẤT ÁNH CHẤT LƯỢNG HIGH-QUALITY
+# QUY TRÌNH CHUẨN (SOP) 2 GIAI ĐOẠN: LỌC NGHỆ THUẬT VÀ XUẤT ÁNH CAO CẤP (AISelect Workflow)
 
-Tài liệu hướng dẫn quy trình vận hành hệ thống lọc ảnh tự động bằng **Antigravity Agent Skills** và **Bộ công cụ Pipeline Node.js** dành cho máy Canon 5D Mark II (và các dòng máy DSLR/Mirrorless).
-
----
-
-## 1. Tổng Quan Kiến Trúc Hệ Thống
-
-Hệ thống bao gồm 3 Skill nội bộ được tích hợp vào Agent và bộ script thực thi trực tiếp trên hệ thống file local:
-
-```
-d:\Canon 5D2\
-├── 📁 .agent/skills/                  <- Các Skill nội bộ cho Agent
-│   ├── 📁 photo-analysis/
-│   │   └── 📄 SKILL.md                 <- Quy tắc phân tích sắc nét, phơi sáng
-│   ├── 📁 photo-deduplication/
-│   │   └── 📄 SKILL.md                 <- Quy tắc loại trùng dHash & chọn Best Shot
-│   └── 📁 photo-export-workflow/
-│       └── 📄 SKILL.md                 <- Quy tắc đồng bộ CR2+JPG & xuất thư mục
-│
-├── 📁 scripts/                         <- Bộ công cụ CLI tự động hóa
-│   ├── 📄 photo_analyzer.js
-│   ├── 📄 photo_deduplicator.js
-│   ├── 📄 photo_exporter.js
-│   └── 📄 run_pipeline.js              <- Script runner chính
-│
-└── 📄 WORKFLOW.md                      <- Hướng dẫn vận hành này
-```
+Quy trình phối hợp 2 giai đoạn giữa **Công Cụ Tự Động (Tool Batch)** và **Trí Tuệ Nhân Tạo Nhìn Ảnh Trực Tiếp (AI Vision Review)** để đạt chất lượng ảnh đầu ra cao nhất.
 
 ---
 
-## 2. Quy Trình Vận Hành 4 Bước
+## 🔄 Cấu Trúc 2 Giai Đoạn (2-Stage Workflow)
 
 ```mermaid
-flowchart LR
-    A[1. Quét Ảnh Gốc CR2+JPG] --> B[2. Phân Tích & Chấm Điểm]
-    B --> C[3. Gom Nhóm & Loại Trùng]
-    C --> D[4. Xuất Thư Mục & Báo Cáo]
+flowchart TD
+    A[Kho Ảnh Gốc RAW+JPG] -->|Giai đoạn 1: Tool Quét Nhanh| B[Thư Mục ImageSelected]
+    B -->|Bỏ ảnh trùng, mờ nhòe, phơi sáng kém| B
+    B -->|Giai đoạn 2: AI Nhìn Trực Tiếp| C[Thư Mục AISelect]
+    C -->|Báo Cáo Ghi Chú Nghệ Thuật| D[AI_Selection_Notes.md]
 ```
-
-### Bước 1: Quét và kiểm tra kho ảnh (`Scan & Inspect`)
-- Copy/chép thư mục thẻ nhớ máy ảnh vào máy tính (ví dụ: `d:\Canon 5D2\2026_08_02`).
-- Đảm bảo mỗi bức ảnh chụp chế độ RAW+JPG có đủ cặp `IMG_XXXX.CR2` và `IMG_XXXX.JPG`.
-
-### Bước 2: Chạy chế độ Mô Phỏng (`Dry-Run`)
-- Mở Terminal tại thư mục `d:\Canon 5D2` và thực thi:
-  ```bash
-  node scripts/run_pipeline.js --dir "./2026_08_02" --dry-run
-  ```
-- Hệ thống sẽ đọc phân tích toàn bộ ảnh, tính toán điểm độ nét, phơi sáng và gom nhóm ảnh trùng mà **không làm thay đổi hay di chuyển bất kỳ file nào**.
-
-### Bước 3: Kiểm tra kết quả mô phỏng
-- Quan sát bảng thống kê số lượng ảnh ★5, ★3-4, ảnh trùng lặp và ảnh mờ/kém chất lượng trên console.
-
-### Bước 4: Thực thi Xuất file Thực Tế (`Execute Curation`)
-- Chạy lệnh thực thi di chuyển và phân loại file:
-  ```bash
-  node scripts/run_pipeline.js --dir "./2026_08_02"
-  ```
-- Kết quả được phân loại tự động vào thư mục `./2026_08_02_Curated/`:
-  - `01_Top_Selected/`: Ảnh xuất sắc nhất (★5), đã loại bỏ ảnh trùng.
-  - `02_Accepted/`: Ảnh đạt tiêu chuẩn (★3-4).
-  - `03_Duplicates/`: Các ảnh trùng lặp góc chụp/burst shot.
-  - `04_Low_Quality/`: Ảnh bị mờ out-focus, rung máy hoặc cháy/thiếu sáng nặng.
-  - `Summary_Report.md`: Báo cáo chi tiết dạng Markdown.
 
 ---
 
-## 3. Cách Tương Tác Với AI Agent Kèm Skill Nội Bộ
+## 📌 Chi Tiết Từng Giai Đoạn
 
-Khi làm việc với Antigravity Agent trong các phiên làm việc sau, bạn chỉ cần ra lệnh tự nhiên:
+### ⚡ GIAI ĐOẠN 1: Tool Quét Nhanh (Automated Technical Filtering)
+- **Mục tiêu**: Loại bỏ 80% rác kỹ thuật (ảnh mờ out-focus, ảnh rung máy, ảnh trùng lặp burst shots, ảnh cháy/tối).
+- **Lệnh thực thi**:
+  ```bash
+  node scripts/run_pipeline.js --dir "d:\Canon 5D2\<TênThưMục>"
+  ```
+- **Kết quả Stage 1**: Các ảnh đạt chuẩn kỹ thuật được đưa vào thư mục **`ImageSelected/`**.
 
-- *"Phân tích và chọn ảnh đẹp trong thư mục 2026_08_02 giúp tôi"*
-- *"Loại bỏ các ảnh trùng lặp trong thư mục 2024_11_30"*
-- *"Hãy quét tất cả các thư mục ảnh trong kho Canon 5D2 và lọc ảnh chất lượng cao"*
+---
 
-Agent sẽ tự động gọi Skill `photo-analysis`, `photo-deduplication` hoặc `photo-export-workflow` tương ứng và thực thi pipeline một cách chính xác.
+### 🎨 GIAI ĐOẠN 2: AI Đọc Ảnh & Chọn Lọc Nghệ Thuật (AI Vision Fine Curation)
+- **Mục tiêu**: AI dùng mắt thần (Computer Vision) đọc trực tiếp các ảnh từ Stage 1 để phân tích cảm xúc, ánh sáng nghệ thuật (Rembrandt, Rim light, Side light), bố cục đường dẫn (Leading lines, Negative space, Rule of Thirds) và thần thái chủ thể.
+- **Thư mục đầu ra**: **`d:\Canon 5D2\AISelect\<TênThưMục>\`**
+  - `RAW/`: Chứa file `.CR2` xuất sắc nhất.
+  - `JPG/`: Chứa file `.JPG` xuất sắc nhất.
+  - `AI_Selection_Notes.md`: Ghi chú chi tiết lý do chọn và đánh giá nghệ thuật cho từng bức ảnh.
+
+---
+
+## 📂 Thư Mục Kết Quả
+
+- **`ImageSelected/`**: Danh sách ảnh đã qua lọc sơ bộ kỹ thuật.
+- **`AISelect/`**: Danh sách các tác phẩm nghệ thuật đẹp nhất được AI xem và tuyển chọn trực tiếp.
