@@ -1,5 +1,5 @@
 """
-photo_pipeline.py - CLI Runner chính cho Pipeline lọc ảnh Stage 1 (Python Computer Vision Core)
+photo_pipeline.py - CLI Runner chính cho Pipeline lọc ảnh Stage 1 (Modular Core)
 
 Cú pháp:
   py scripts/photo_pipeline.py --dir <Thư_mục_ảnh_gốc> [--out <Thư_mục_xuất>] [--dry-run]
@@ -9,18 +9,16 @@ import sys
 import os
 import argparse
 
-# Đảm bảo UTF-8 encoding cho stdout và stderr trên Windows
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 if hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8')
 
-# Đảm bảo đường dẫn gốc được đưa vào sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from scripts.photo_analyzer import analyze_photo
-from scripts.photo_deduplicator import deduplicate_photos
-from scripts.photo_exporter import scan_photo_pairs, export_organized_photos
+from src.core.photo_analyzer import analyze_photo
+from src.core.photo_deduplicator import deduplicate_photos
+from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Stage 1: Quét nhanh & chọn ảnh kỹ thuật bằng Python OpenCV")
@@ -42,7 +40,6 @@ def main():
     print(f"📁 Thư mục xuất dữ liệu: '{output_dir}'")
     print(f"⚡ Chế độ: {'MÔ PHỎNG (Dry-Run)' if is_dry_run else 'THỰC THI THỰC TẾ (Copy & Analyze)'}\n")
 
-    # Bước 1: Quét cặp ảnh
     print("[Bước 1/4] 🔍 Quét các cặp ảnh RAW (.CR2) và preview (.JPG)...")
     pairs = scan_photo_pairs(input_dir)
     print(f"  => Đã tìm thấy {len(pairs)} bộ ảnh.")
@@ -51,7 +48,6 @@ def main():
         print("❌ Không tìm thấy file ảnh nào trong thư mục!")
         sys.exit(0)
 
-    # Bước 2: Phân tích độ nét Laplacian Variance & Bố cục 3x3
     print("\n[Bước 2/4] 📐 Đang phân tích kỹ thuật: Độ nét Laplacian, Phơi sáng & Bố cục 3x3...")
     analyzed_photos = []
     total = len(pairs)
@@ -65,13 +61,11 @@ def main():
         if (idx + 1) % 10 == 0 or (idx + 1) == total:
             print(f"  - Đã phân tích độ nét & bố cục {idx + 1}/{total} ảnh...")
 
-    # Bước 3: Gom nhóm trùng lặp dHash & Chọn ảnh Best Shot
     print(f"\n[Bước 3/4] 🔄 Đang tính dHash 9x8 chuẩn & loại bỏ ảnh trùng lặp (Threshold <= {args.threshold})...")
     dedup_results = deduplicate_photos(analyzed_photos, threshold_distance=args.threshold)
     print(f"  => Số lượng ảnh Best Shot được chọn: {len(dedup_results['bestShots'])}")
     print(f"  => Số ảnh trùng lặp loại bỏ: {len(dedup_results['duplicates'])}")
 
-    # Bước 4: Sao chép ảnh chọn vào ImageSelected & xuất báo cáo
     print("\n[Bước 4/4] 📁 Đang sao chép ảnh đẹp sang thư mục ImageSelected & tạo báo cáo...")
     export_results = export_organized_photos(output_dir, dedup_results, is_dry_run=is_dry_run)
 

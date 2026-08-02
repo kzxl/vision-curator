@@ -1,0 +1,99 @@
+"""
+src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview & Badge trạng thái
+"""
+
+import tkinter as tk
+from tkinter import ttk
+import customtkinter as ctk
+
+class PhotoListView(ctk.CTkFrame):
+    def __init__(self, master, on_photo_selected=None):
+        super().__init__(master, corner_radius=6)
+
+        self.on_photo_selected = on_photo_selected
+        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        title_list = ctk.CTkLabel(
+            self, 
+            text="📊 Danh Sách Ảnh & Trạng Thái Tuyển Chọn", 
+            font=ctk.CTkFont(size=15, weight="bold")
+        )
+        title_list.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+
+        # Treeview styling
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("Treeview", background="#1E1E24", foreground="#FFFFFF", fieldbackground="#1E1E24", rowheight=30)
+        style.configure("Treeview.Heading", background="#2D2D38", foreground="#10B981", font=("Segoe UI", 10, "bold"))
+        style.map("Treeview", background=[("selected", "#059669")])
+
+        columns = ("STT", "TênFile", "TrạngThái", "NétLaplacian", "EXIF", "Sao")
+        self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="browse")
+
+        self.tree.heading("STT", text="STT")
+        self.tree.heading("TênFile", text="Tên Tập Tin")
+        self.tree.heading("TrạngThái", text="Trạng Thái Chọn")
+        self.tree.heading("NétLaplacian", text="Độ Nét")
+        self.tree.heading("EXIF", text="Khẩu / Tốc / ISO")
+        self.tree.heading("Sao", text="Đánh Giá")
+
+        self.tree.column("STT", width=40, anchor="center")
+        self.tree.column("TênFile", width=110, anchor="w")
+        self.tree.column("TrạngThái", width=120, anchor="center")
+        self.tree.column("NétLaplacian", width=70, anchor="center")
+        self.tree.column("EXIF", width=150, anchor="w")
+        self.tree.column("Sao", width=70, anchor="center")
+
+        scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+
+        self.tree.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=10)
+        scrollbar.grid(row=1, column=1, sticky="ns", padx=(0, 10), pady=10)
+
+        self.tree.bind("<<TreeviewSelect>>", self._on_select)
+
+    def _on_select(self, event):
+        if self.on_photo_selected:
+            selected_items = self.tree.selection()
+            if selected_items:
+                item = self.tree.item(selected_items[0])
+                values = item.get("values")
+                if values and len(values) > 1:
+                    base_name = values[1].replace(".JPG", "").replace(".JPEG", "").strip()
+                    self.on_photo_selected(base_name)
+
+    def populate(self, photos_data, filter_choice="Tất cả"):
+        """Đổ dữ liệu ảnh vào bảng Treeview"""
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+
+        for photo in photos_data:
+            status = photo["status"]
+
+            if "AISelect" in filter_choice and "AISelect" not in status:
+                continue
+            if "ImageSelected" in filter_choice and "ImageSelected" not in status:
+                continue
+            if "Chưa chọn" in filter_choice and "Chưa chọn" not in status:
+                continue
+
+            analysis = photo.get("analysis")
+            if analysis:
+                sharpness = analysis.get("sharpnessScore", 0)
+                exif = analysis.get("exif", {})
+                exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
+                stars = "★" * analysis.get("stars", 3)
+            else:
+                sharpness = "-"
+                exif_str = "Chưa phân tích"
+                stars = "-"
+
+            self.tree.insert("", tk.END, values=(
+                photo["stt"],
+                f"{photo['baseName']}.JPG",
+                status,
+                sharpness,
+                exif_str,
+                stars
+            ))

@@ -1,0 +1,237 @@
+"""
+src/gui/main_window.py - Cửa sổ chính của ứng dụng Desktop App (Canon 5D M2 AI Studio)
+"""
+
+import os
+import sys
+import threading
+import tkinter as tk
+from tkinter import messagebox
+import customtkinter as ctk
+
+from src.core.photo_analyzer import analyze_photo
+from src.core.photo_deduplicator import deduplicate_photos
+from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
+from src.core.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
+from src.gui.sidebar import SidebarFrame
+from src.gui.photo_list_view import PhotoListView
+from src.gui.preview_panel import PreviewPanel
+
+def check_photo_selection_status(base_name, folder_name="2026_08_02"):
+    root_dir = r"d:\Canon 5D2"
+    ai_select_jpg = os.path.join(root_dir, "AISelect", folder_name, "JPG", f"{base_name}.JPG")
+    image_selected_jpg = os.path.join(root_dir, "ImageSelected", "JPG", f"{base_name}.JPG")
+
+    if os.path.exists(ai_select_jpg):
+        return "🎨 AISelect"
+    elif os.path.exists(image_selected_jpg):
+        return "✅ ImageSelected"
+    else:
+        return "⏳ Chưa chọn"
+
+class MainWindow(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Modular Edition)")
+        self.geometry("1280 x 800")
+        self.minsize(1080, 720)
+
+        self.selected_dir = r"d:\Canon 5D2\2026_08_02"
+        self.is_processing = False
+        self.photos_data = []
+
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        # 1. Sidebar Component
+        self.sidebar = SidebarFrame(
+            self,
+            on_browse_dir=self._on_browse_dir,
+            on_filter_change=self._on_filter_change,
+            on_run_stage1=self._run_stage1,
+            on_run_stage2=self._run_stage2
+        )
+        self.sidebar.grid(row=0, column=0, sticky="nsew")
+
+        # 2. Main Container Frame
+        self.main_container = ctk.CTkFrame(self, corner_radius=8)
+        self.main_container.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
+        self.main_container.grid_columnconfigure(0, weight=3)
+        self.main_container.grid_columnconfigure(1, weight=2)
+        self.main_container.grid_rowconfigure(0, weight=1)
+
+        # 3. Photo List View Component (Left Pane)
+        self.photo_list_view = PhotoListView(
+            self.main_container,
+            on_photo_selected=self._on_photo_selected
+        )
+        self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
+
+        # 4. Preview Panel Component (Right Pane)
+        self.preview_panel = PreviewPanel(self.main_container)
+        self.preview_panel.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
+
+        # 5. Status Bar
+        self._build_statusbar()
+
+        self.after(300, self._load_photos_list)
+
+    def _build_statusbar(self):
+        self.status_frame = ctk.CTkFrame(self, height=35, corner_radius=0)
+        self.status_frame.grid(row=1, column=0, columnspan=2, sticky="ew", padx=0, pady=0)
+        self.status_frame.grid_columnconfigure(0, weight=1)
+
+        self.status_label = ctk.CTkLabel(self.status_frame, text="Sẵn sàng thực thi.", anchor="w")
+        self.status_label.grid(row=0, column=0, padx=15, pady=5, sticky="w")
+
+        self.progressbar = ctk.CTkProgressBar(self.status_frame, width=200)
+        self.progressbar.grid(row=0, column=1, padx=15, pady=5, sticky="e")
+        self.progressbar.set(0)
+
+    def _on_browse_dir(self, new_dir):
+        self.selected_dir = new_dir
+        self._load_photos_list()
+
+    def _on_filter_change(self, choice):
+        self.photo_list_view.populate(self.photos_data, filter_choice=choice)
+
+    def _load_photos_list(self):
+        target_dir = self.sidebar.dir_entry.get().strip()
+        if not os.path.exists(target_dir):
+            return
+
+        folder_name = os.path.basename(target_dir.rstrip("/\\"))
+        pairs = scan_photo_pairs(target_dir)
+
+        self.photos_data = []
+        for idx, pair in enumerate(pairs):
+            status = check_photo_selection_status(pair["baseName"], folder_name)
+            self.photos_data.append({
+                "stt": idx + 1,
+                "baseName": pair["baseName"],
+                "status": status,
+                "pair": pair,
+                "analysis": None
+            })
+
+        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
+
+    def _on_photo_selected(self, base_name):
+        photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
+        if not photo_record:
+            return
+
+        jpg_path = photo_record["pair"]["jpgPath"]
+        if os.path.exists(jpg_path):
+            self.preview_panel.render_image(jpg_path)
+
+        if photo_record["analysis"] is None and os.path.exists(jpg_path):
+            photo_record["analysis"] = analyze_photo(jpg_path)
+
+        critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
+        detail_lines = [
+            f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
+            f"🏷️ TRẠNG THÁI: {photo_record['status']}",
+            f"--------------------------------------------------",
+            f"🎯 THỂ LOẠI: {critique.get('category')}",
+            f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
+            f"📐 BỐ CỤC: {critique.get('composition')}",
+            f"💡 ÁNH SÁNG: {critique.get('lighting')}",
+            f"--------------------------------------------------",
+            f"📄 LÝ DO CHỌN: {critique.get('reason')}"
+        ]
+        self.preview_panel.render_details("\n".join(detail_lines))
+
+    def _set_ui_processing(self, processing=True, status_msg=""):
+        self.is_processing = processing
+        self.sidebar.set_processing_state(processing)
+        if status_msg:
+            self.status_label.configure(text=status_msg)
+        if processing:
+            self.progressbar.start()
+        else:
+            self.progressbar.stop()
+            self.progressbar.set(1.0)
+            self.preview_panel.reset_title()
+
+    def _run_stage1(self):
+        if self.is_processing:
+            return
+
+        target_dir = self.sidebar.dir_entry.get().strip()
+        if not os.path.exists(target_dir):
+            messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
+            return
+
+        self._set_ui_processing(True, "⏳ Đang chạy Stage 1: Giải mã điểm ảnh Laplacian & EXIF...")
+        threading.Thread(target=self._worker_stage1, args=(target_dir,), daemon=True).start()
+
+    def _worker_stage1(self, input_dir):
+        try:
+            dry_run = self.sidebar.is_dry_run.get()
+            thresh = self.sidebar.threshold_val.get()
+            out_dir = r"d:\Canon 5D2\ImageSelected"
+
+            pairs = scan_photo_pairs(input_dir)
+            total = len(pairs)
+
+            if not pairs:
+                self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!"))
+                return
+
+            analyzed = []
+            for idx, pair in enumerate(pairs):
+                res = analyze_photo(pair["jpgPath"])
+                analyzed.append({**res, "pair": pair})
+
+                # Cập nhật xem ảnh đang xử lý realtime trên màn hình GUI!
+                critique_realtime = generate_dynamic_visual_critique(pair["jpgPath"], res)
+                self.after(0, lambda i=idx+1, path=pair["jpgPath"], c=critique_realtime: self.preview_panel.update_processing_image_realtime(i, total, path, c))
+
+            dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
+            exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run)
+
+            folder_name = os.path.basename(input_dir.rstrip("/\\"))
+            for photo in self.photos_data:
+                matching_res = next((a for a in analyzed if a["fileName"] == f"{photo['baseName']}.JPG"), None)
+                if matching_res:
+                    photo["analysis"] = matching_res
+                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
+
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1!"))
+
+        except Exception as e:
+            err_msg = str(e)
+            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 1: {err_msg}"))
+
+    def _run_stage2(self):
+        if self.is_processing:
+            return
+
+        target_dir = self.sidebar.dir_entry.get().strip()
+        folder_name = os.path.basename(target_dir.rstrip("/\\"))
+
+        self._set_ui_processing(True, f"⏳ Đang chạy Stage 2: AI YOLOv8 Nano phân tích '{folder_name}'...")
+        threading.Thread(target=self._worker_stage2, args=(folder_name,), daemon=True).start()
+
+    def _worker_stage2(self, folder_name):
+        try:
+            def real_time_callback(idx, total, file_path, critique):
+                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, file_path, critique))
+
+            res = process_ai_selection(folder_name, progress_callback=real_time_callback)
+
+            for photo in self.photos_data:
+                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
+
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 2 AISelect!"))
+
+        except Exception as e:
+            err_msg = str(e)
+            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 2: {err_msg}"))
+
+    def _finish_worker(self, status_msg):
+        self._set_ui_processing(False, status_msg)
+        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
