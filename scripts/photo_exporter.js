@@ -1,14 +1,12 @@
 /**
- * photo_exporter.js - Đồng bộ cặp RAW+JPG, xuất thư mục phân loại và báo cáo Markdown
+ * photo_exporter.js - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Báo cáo Bố Cục
  */
 
 const fs = require('fs');
 const path = require('path');
 
 /**
- * Tìm tất cả các file ảnh trong thư mục và ghép cặp CR2 + JPG
- * @param {string} dirPath - Thư mục gốc chứa ảnh
- * @returns {Array<Object>} Danh sách các cặp ảnh { baseName, jpgPath, cr2Path }
+ * Quét các cặp ảnh CR2 + JPG trong thư mục
  */
 function scanPhotoPairs(dirPath) {
   const files = fs.readdirSync(dirPath);
@@ -32,100 +30,79 @@ function scanPhotoPairs(dirPath) {
     }
   }
 
-  // Chỉ lấy các mục có chứa file JPG preview để phân tích
   return Array.from(pairsMap.values()).filter(p => p.jpgPath);
 }
 
 /**
- * Xuất và sắp xếp file vào thư mục đầu ra
- * @param {string} outputDir - Thư mục đích
- * @param {Object} results - Kết quả từ phân tích & loại trùng
- * @param {boolean} isDryRun - Chế độ mô phỏng không copy/move file thực tế
+ * Xuất các ảnh được chọn vào thư mục chỉ định (Mặc định: ImageSelected)
  */
 function exportOrganizedPhotos(outputDir, results, isDryRun = false) {
-  const topSelectedDir = path.join(outputDir, '01_Top_Selected');
-  const acceptedDir = path.join(outputDir, '02_Accepted');
-  const duplicatesDir = path.join(outputDir, '03_Duplicates');
-  const lowQualityDir = path.join(outputDir, '04_Low_Quality');
-
-  const subDirs = [
-    path.join(topSelectedDir, 'RAW'), path.join(topSelectedDir, 'JPG'),
-    path.join(acceptedDir, 'RAW'), path.join(acceptedDir, 'JPG'),
-    path.join(duplicatesDir, 'RAW'), path.join(duplicatesDir, 'JPG'),
-    path.join(lowQualityDir, 'RAW'), path.join(lowQualityDir, 'JPG')
-  ];
+  const targetDir = outputDir;
+  const rawDir = path.join(targetDir, 'RAW');
+  const jpgDir = path.join(targetDir, 'JPG');
 
   if (!isDryRun) {
-    for (const dir of subDirs) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+    fs.mkdirSync(rawDir, { recursive: true });
+    fs.mkdirSync(jpgDir, { recursive: true });
   }
 
-  const copyPair = (pair, targetSubDir) => {
-    if (isDryRun) return;
+  const copiedFiles = [];
+
+  const copyPair = (pair) => {
+    if (!pair) return;
     if (pair.jpgPath && fs.existsSync(pair.jpgPath)) {
-      const destJpg = path.join(targetSubDir, 'JPG', path.basename(pair.jpgPath));
-      fs.copyFileSync(pair.jpgPath, destJpg);
+      const destJpg = path.join(jpgDir, path.basename(pair.jpgPath));
+      if (!isDryRun) fs.copyFileSync(pair.jpgPath, destJpg);
     }
     if (pair.cr2Path && fs.existsSync(pair.cr2Path)) {
-      const destCr2 = path.join(targetSubDir, 'RAW', path.basename(pair.cr2Path));
-      fs.copyFileSync(pair.cr2Path, destCr2);
+      const destCr2 = path.join(rawDir, path.basename(pair.cr2Path));
+      if (!isDryRun) fs.copyFileSync(pair.cr2Path, destCr2);
     }
+    copiedFiles.push(pair.baseName);
   };
 
-  const duplicateNames = new Set(results.duplicates.map(d => path.basename(d.fileName, path.extname(d.fileName))));
+  // Chọn các ảnh xuất sắc Best Shot (★4 - ★5)
+  const selectedPhotos = results.bestShots.filter(p => p.stars >= 4);
 
-  // Copy Top Selected (5 Sao & Best Shot)
-  for (const photo of results.bestShots) {
-    const pair = photo.pair;
-    if (!pair) continue;
-
-    if (photo.stars === 5) {
-      copyPair(pair, topSelectedDir);
-    } else if (photo.stars >= 3) {
-      copyPair(pair, acceptedDir);
-    } else {
-      copyPair(pair, lowQualityDir);
-    }
+  for (const photo of selectedPhotos) {
+    copyPair(photo.pair);
   }
 
-  // Copy Duplicates
-  for (const dup of results.duplicates) {
-    if (dup.pair) {
-      copyPair(dup.pair, duplicatesDir);
-    }
-  }
+  // Tạo báo cáo chi tiết về Bố cục và Chất lượng ảnh được chọn
+  const reportPath = path.join(targetDir, 'BaoCao_BoCuc_Va_ChatLuong.md');
+  const reportContent = `# Báo Cáo Phân Tích Bố Cục & Chọn Ảnh (ImageSelected)
 
-  // Tạo file báo cáo Markdown Summary Report
-  const reportPath = path.join(outputDir, 'Summary_Report.md');
-  const reportContent = ` # Báo Cáo Phân Loại & Lọc Ảnh Tự Động (Canon 5D Mark II)
-
-**Ngày xử lý**: ${new Date().toLocaleString('vi-VN')}
-**Chế độ**: ${isDryRun ? 'Mô phỏng (Dry-Run)' : 'Thực thi xuất file'}
+**Ngày phân tích**: ${new Date().toLocaleString('vi-VN')}
+**Tổng số ảnh được chọn tuyển chọn**: ${selectedPhotos.length} bức ảnh
+**Thư mục lưu trữ**: \`${targetDir}\`
 
 ---
 
-## 1. Thống Kê Tổng Quan
-- **Tổng số bộ ảnh (Cặp RAW+JPG)**: ${results.totalCount}
-- **Ảnh xuất sắc (01_Top_Selected ★5)**: ${results.bestShots.filter(p => p.stars === 5).length}
-- **Ảnh đạt tiêu chuẩn (02_Accepted ★3-4)**: ${results.bestShots.filter(p => p.stars >= 3 && p.stars < 5).length}
-- **Ảnh trùng lặp (03_Duplicates)**: ${results.duplicates.length}
-- **Ảnh bị mờ/kém chất lượng (04_Low_Quality ★1-2)**: ${results.bestShots.filter(p => p.stars < 3).length}
+## 1. Danh Sách Ảnh Được Chọn & Phân Tích Bố Cục Chi Tiết
+
+| STT | Tên Tập Tin | Điểm Nét (Sharpness) | Đánh Giá Bố Cục (Composition) | Điểm Sao | Trạng Thái Phơi Sáng |
+|:---:|:---|:---:|:---|:---:|:---:|
+${selectedPhotos.map((p, idx) => `| ${idx + 1} | \`${p.fileName}\` | **${p.sharpnessScore}** | ${p.composition ? p.composition.description : 'Bố cục tự nhiên'} | ${'★'.repeat(p.stars)} | ${p.exposureStatus === 'NORMAL' ? 'Đạt chuẩn' : p.exposureStatus} |`).join('\n')}
 
 ---
 
-## 2. Danh Sách Cụm Ảnh Trùng Lặp (Burst Shot Clusters)
-${results.clusters.filter(c => c.count > 1).map((c, i) => `
-### Cụm #${i + 1} (${c.count} bức ảnh)
-- **Best Shot giữ lại**: \`${c.bestShot.fileName}\` (Điểm sắc nét: ${c.bestShot.sharpnessScore}, ${c.bestShot.stars} ★)
-- **Ảnh trùng lặp loại ra**: ${c.members.slice(1).map(m => `\`${m.fileName}\``).join(', ')}
-`).join('') || 'Không phát hiện cụm ảnh trùng lặp.'}
+## 2. Phân Tích Kỹ Thuật Bố Cục Chi Tiết Cho Từng Ảnh
+
+${selectedPhotos.map((p, idx) => `
+### 📸 ${idx + 1}. ${p.fileName} (${'★'.repeat(p.stars)})
+- **Độ sắc nét**: ${p.sharpnessScore} (Mức: ${p.sharpnessStatus})
+- **Kiểu bố cục**: ${p.composition ? p.composition.style : 'N/A'}
+- **Đánh giá bố cục**: ${p.composition ? p.composition.description : 'Phân bổ hài hòa'}
+- **Độ cân bằng đối xứng (Symmetry Diff)**: ${p.composition ? p.composition.symmetryDiff : 'N/A'}
+- **Độ sáng trung bình**: ${p.avgBrightness} / 255 (${p.exposureStatus})
+- **File đính kèm**: Cặp ảnh \`${p.pair.baseName}.CR2\` + \`${p.pair.baseName}.JPG\`
+`).join('\n')}
 
 ---
 
 ## 3. Quy Trình Bảo Toàn Dữ Liệu
-- Tất cả các file RAW (\`.CR2\`) đều được di chuyển đồng bộ cùng file xem trước (\`.JPG\`).
-- File gốc không bị ghi đè hay thay đổi dữ liệu.
+- Toàn bộ ảnh chọn lọc đã được sao chép nguyên vẹn cặp RAW gốc (\`.CR2\`) và xem trước (\`.JPG\`) vào thư mục \`ImageSelected/\`.
+- Thư mục gốc hoàn toàn giữ nguyên, không bị chỉnh sửa hay làm mất dữ liệu.
 `;
 
   if (!isDryRun) {
@@ -133,9 +110,10 @@ ${results.clusters.filter(c => c.count > 1).map((c, i) => `
   }
 
   return {
-    outputDir,
-    reportContent,
-    reportPath
+    outputDir: targetDir,
+    reportPath,
+    selectedPhotos,
+    copiedFilesCount: copiedFiles.length
   };
 }
 

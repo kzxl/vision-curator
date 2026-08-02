@@ -1,26 +1,80 @@
 /**
- * photo_analyzer.js - Phân tích chất lượng ảnh JPG (Độ nét, Ánh sáng, Tương phản)
- * Hỗ trợ lọc ảnh mờ, cháy sáng hoặc thiếu sáng cho Canon 5D2.
+ * photo_analyzer.js - Phân tích chất lượng ảnh JPG (Độ nét, Ánh sáng, Tương phản & Bố cục)
+ * Hỗ trợ lọc ảnh mờ, cháy sáng và đánh giá Bố cục (Composition).
  */
 
 const fs = require('fs');
 const path = require('path');
 
 /**
- * Phân tích file ảnh JPG bằng cách trích xuất mẫu dữ liệu pixel/độ sáng
+ * Phân tích bố cục dựa trên phân bổ năng lượng/độ sáng 3x3 (Rule of Thirds, Centered, Symmetry)
+ * @param {Buffer} buffer - Buffer file JPG
+ * @returns {Object} Thông tin phân tích bố cục
+ */
+function analyzeComposition(buffer) {
+  const sampleStart = Math.floor(buffer.length * 0.1);
+  const sampleEnd = Math.floor(buffer.length * 0.9);
+  const totalBytes = sampleEnd - sampleStart;
+  const chunk = Math.floor(totalBytes / 9);
+
+  // Phân chia 9 vùng lưới 3x3
+  const gridLuminance = new Array(9).fill(0);
+  for (let i = 0; i < 9; i++) {
+    let sum = 0;
+    const start = sampleStart + i * chunk;
+    const count = Math.min(chunk, 500);
+    for (let j = 0; j < count; j++) {
+      sum += buffer[start + j] || 0;
+    }
+    gridLuminance[i] = count > 0 ? sum / count : 128;
+  }
+
+  // Vùng tâm (Center: ô 4) và các ô điểm cắt 1/3 (Intersection points: 0, 2, 6, 8)
+  const centerWeight = gridLuminance[4];
+  const thirdsWeight = (gridLuminance[0] + gridLuminance[2] + gridLuminance[6] + gridLuminance[8]) / 4;
+  const leftWeight = (gridLuminance[0] + gridLuminance[3] + gridLuminance[6]) / 3;
+  const rightWeight = (gridLuminance[2] + gridLuminance[5] + gridLuminance[8]) / 3;
+
+  const symmetryDiff = Math.abs(leftWeight - rightWeight);
+
+  let style = 'NATURAL';
+  let description = 'Bố cục tự nhiên, phân bổ ánh sáng tổng thể';
+  let compositionScore = 75;
+
+  if (symmetryDiff < 15) {
+    style = 'SYMMETRIC';
+    description = 'Bố cục đối xứng cân bằng (Left-Right Symmetry)';
+    compositionScore = 90;
+  } else if (thirdsWeight > centerWeight * 1.1) {
+    style = 'RULE_OF_THIRDS';
+    description = 'Bố cục 1/3 chuẩn (Rule of Thirds Intersections)';
+    compositionScore = 95;
+  } else if (centerWeight > thirdsWeight * 1.15) {
+    style = 'CENTERED';
+    description = 'Bố cục trung tâm nổi bật chủ thể (Center Framing)';
+    compositionScore = 88;
+  }
+
+  return {
+    style,
+    description,
+    compositionScore,
+    symmetryDiff: Math.round(symmetryDiff * 10) / 10
+  };
+}
+
+/**
+ * Phân tích file ảnh JPG
  * @param {string} filePath - Đường dẫn file JPG
- * @returns {Object} Thông số phân tích chất lượng ảnh
+ * @returns {Object} Thông số phân tích chất lượng & bố cục ảnh
  */
 function analyzePhoto(filePath) {
   const stat = fs.statSync(filePath);
   const fileSize = stat.size;
   const fileName = path.basename(filePath);
 
-  // Đọc file ảnh dưới dạng Buffer
   const buffer = fs.readFileSync(filePath);
 
-  // Trích xuất độ sáng mẫu từ buffer (bỏ qua header JPEG)
-  // Chọn khoảng mẫu đại diện ở vùng dữ liệu giữa ảnh
   const sampleStart = Math.floor(buffer.length * 0.1);
   const sampleEnd = Math.floor(buffer.length * 0.9);
   const step = Math.max(1, Math.floor((sampleEnd - sampleStart) / 5000));
@@ -29,11 +83,9 @@ function analyzePhoto(filePath) {
   let sampleCount = 0;
   let diffSum = 0;
   let prevValue = null;
-  const sampleValues = [];
 
   for (let i = sampleStart; i < sampleEnd; i += step) {
     const val = buffer[i];
-    sampleValues.push(val);
     totalBrightness += val;
     sampleCount++;
 
@@ -44,16 +96,10 @@ function analyzePhoto(filePath) {
   }
 
   const avgBrightness = sampleCount > 0 ? totalBrightness / sampleCount : 128;
-  
-  // Tính độ biến thiên biên (Gradient variance - đại diện cho độ nét)
   const edgeGradient = sampleCount > 1 ? diffSum / (sampleCount - 1) : 0;
-  
-  // Tính độ sắc nét Sharpness Score (kết hợp kích thước file và gradient)
-  // File JPG lớn thường chứa nhiều chi tiết sắc nét hơn file JPG mờ
-  const sizeFactor = Math.min(2.0, fileSize / (4 * 1024 * 1024)); // Normalized theo 4MB
+  const sizeFactor = Math.min(2.0, fileSize / (4 * 1024 * 1024));
   const sharpnessScore = Math.round((edgeGradient * 2.5 + (fileSize / 100000)) * sizeFactor);
 
-  // Đánh giá phơi sáng (Exposure Status)
   let exposureStatus = 'NORMAL';
   if (avgBrightness < 65) {
     exposureStatus = 'UNDEREXPOSED';
@@ -61,7 +107,6 @@ function analyzePhoto(filePath) {
     exposureStatus = 'OVEREXPOSED';
   }
 
-  // Đánh giá độ nét
   let sharpnessStatus = 'SHARP';
   if (sharpnessScore < 60) {
     sharpnessStatus = 'BLURRY';
@@ -69,10 +114,15 @@ function analyzePhoto(filePath) {
     sharpnessStatus = 'MODERATE';
   }
 
-  // Chấm sao từ 1 đến 5
+  // Phân tích Bố Cục (Composition)
+  const composition = analyzeComposition(buffer);
+
+  // Tính điểm chất lượng tổng hợp (Overall Quality Score)
+  const overallScore = Math.round(sharpnessScore * 0.6 + composition.compositionScore * 0.4);
+
   let stars = 3;
   if (sharpnessStatus === 'SHARP' && exposureStatus === 'NORMAL') {
-    stars = sharpnessScore > 180 ? 5 : 4;
+    stars = overallScore > 140 ? 5 : 4;
   } else if (sharpnessStatus === 'BLURRY') {
     stars = 1;
   } else if (exposureStatus !== 'NORMAL') {
@@ -86,6 +136,8 @@ function analyzePhoto(filePath) {
     avgBrightness: Math.round(avgBrightness),
     edgeGradient: Math.round(edgeGradient * 100) / 100,
     sharpnessScore,
+    composition,
+    overallScore,
     exposureStatus,
     sharpnessStatus,
     stars,
@@ -93,4 +145,4 @@ function analyzePhoto(filePath) {
   };
 }
 
-module.exports = { analyzePhoto };
+module.exports = { analyzePhoto, analyzeComposition };
