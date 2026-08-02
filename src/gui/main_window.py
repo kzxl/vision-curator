@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Instant UI Response & Large Photo Preview)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Loading Indicator & Fixed RGB Histogram Edition)
 """
 
 import os
@@ -34,7 +34,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Speed & Large Preview Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Speed & RGB Histogram)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -123,7 +123,7 @@ class MainWindow(ctk.CTk):
         self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
 
     def _on_photo_selected(self, base_name):
-        """Phản hồi cực nhanh 0.01s khi click chọn ảnh, không làm đứng luồng GUI chính"""
+        """Phản hồi cực nhanh 0.01s khi click chọn ảnh kèm hiệu ứng Loading"""
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
         if not photo_record:
             return
@@ -139,7 +139,15 @@ class MainWindow(ctk.CTk):
         if photo_record["analysis"] is not None:
             self._update_photo_detail_text(photo_record, jpg_path)
         else:
-            # Nếu chưa có analysis -> Chạy phân tích ngầm trong Thread riêng để không lag UI!
+            # 3. Nếu chưa có analysis -> Hiển thị thông báo Loading và chạy phân tích ngầm!
+            loading_msg = (
+                f"📸 TẬP TIN: {base_name}.JPG (.CR2)\n"
+                f"🏷️ TRẠNG THÁI: {photo_record['status']}\n"
+                f"--------------------------------------------------\n"
+                f"⏳ Đang nạp thông số EXIF & phân tích AI thị giác cho '{base_name}.JPG'...\n"
+                f"Vui lòng đợi trong giây lát...\n"
+            )
+            self.preview_panel.render_details(loading_msg)
             threading.Thread(target=self._async_analyze_selected, args=(photo_record, jpg_path), daemon=True).start()
 
     def _async_analyze_selected(self, photo_record, jpg_path):
@@ -193,15 +201,12 @@ class MainWindow(ctk.CTk):
         os.makedirs(trash_raw, exist_ok=True)
 
         pair = photo_record["pair"]
-        moved_count = 0
 
         if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
             shutil.move(pair["jpgPath"], os.path.join(trash_jpg, os.path.basename(pair["jpgPath"])))
-            moved_count += 1
 
         if pair.get("cr2Path") and os.path.exists(pair["cr2Path"]):
             shutil.move(pair["cr2Path"], os.path.join(trash_raw, os.path.basename(pair["cr2Path"])))
-            moved_count += 1
 
         self.photos_data = [p for p in self.photos_data if p["baseName"] != base_name]
         self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
