@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (Tích Hợp Mô Hình Mini-AI NIMA Aesthetic Score 1.0 - 10.0)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Tích Hợp Trọn Bộ 5 Mô Hình Mini-AI Nhiếp Ảnh)
 """
 
 import os
@@ -40,7 +40,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Studio (Google NIMA Aesthetic Engine 1.0 - 10.0)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (5 Mini-AI Photography Suite)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -176,11 +176,11 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
         
         if cached_count == len(pairs) and len(pairs) > 0:
-            self.status_label.configure(text=f"🗄️ DB NIMA Aesthetic Engine: Đã nạp thành công dữ liệu {len(pairs)} ảnh (0.01s).")
+            self.status_label.configure(text=f"🗄️ DB 5-Mini AI Suite: Đã nạp thành công dữ liệu {len(pairs)} ảnh (0.01s).")
         elif cached_count > 0:
             self.status_label.configure(text=f"🗄️ DB Nội bộ: Đã nạp {cached_count}/{len(pairs)} ảnh. Có {len(pairs) - cached_count} ảnh mới cần phân tích bổ sung.")
         else:
-            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc NIMA.")
+            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để chạy 5 Mini-AI.")
 
     def _on_photo_selected(self, base_name):
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
@@ -200,7 +200,7 @@ class MainWindow(ctk.CTk):
                 f"📸 TẬP TIN: {base_name}.JPG (.CR2)\n"
                 f"🏷️ TRẠNG THÁI: {photo_record['status']}\n"
                 f"--------------------------------------------------\n"
-                f"⏳ Đang nạp thông số EXIF & phân tích NIMA AI thị giác cho '{base_name}.JPG'...\n"
+                f"⏳ Đang nạp thông số EXIF & chạy 5 Mini-AI cho '{base_name}.JPG'...\n"
                 f"Vui lòng đợi trong giây lát...\n"
             )
             self.preview_panel.render_details(loading_msg)
@@ -223,6 +223,12 @@ class MainWindow(ctk.CTk):
         nima = analysis.get("nimaAnalysis", {})
         n_score = nima.get("aestheticScore", 7.0)
         n_label = nima.get("ratingLabel", "Nhiếp ảnh NIMA")
+
+        smart_crop = analysis.get("smartCrop", {})
+        crop_desc = smart_crop.get("description", "1:1 | 4:5 | 16:9 Cinema")
+
+        emotion = analysis.get("emotionAnalysis", {})
+        emotion_desc = emotion.get("description", "Không có dữ liệu")
 
         noise = analysis.get("noiseAnalysis", {})
         bokeh = analysis.get("bokehAnalysis", {})
@@ -254,6 +260,8 @@ class MainWindow(ctk.CTk):
             f"--------------------------------------------------",
             f"🎯 THỂ LOẠI: {critique.get('category')}",
             f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
+            f"✂️ CẮT CÚP TỶ LỆ VÀNG: {crop_desc}",
+            f"😃 NỤ CƯỜI & CẢM XÚC: {emotion_desc}",
             f"🎨 BẢNG MÀU PALETTE: {palette_str} (Color Harmony: {harmony_score}/100)",
             f"👀 CHÂN DỤNG & MẮT: {face.get('description', 'N/A')}",
             f"📐 ĐƯỜNG CHÂN TRỜI: {horizon_str}",
@@ -320,7 +328,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ & Chấm Điểm Thẩm Mỹ NIMA AI Engine (8 Threads CPU)...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ & Chạy Trọn Bộ 5 Mô Hình Mini-AI (8 Threads CPU)...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -369,7 +377,7 @@ class MainWindow(ctk.CTk):
                     photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
                     self.after(0, lambda p_rec=photo: self.photo_list_view.update_single_row(p_rec["baseName"], p_rec))
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & Chấm điểm Thẩm mỹ NIMA Engine!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & Chạy Trọn Bộ 5 Mini-AI!"))
 
         except Exception as e:
             err_msg = str(e)

@@ -1,5 +1,5 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & Tích hợp Mô hình Mini-AI NIMA Thẩm mỹ Nhiếp ảnh
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & Tích hợp 5 Mô Hình Mini-AI Nhiếp Ảnh Chuyên Biệt
 """
 
 import os
@@ -9,7 +9,10 @@ import numpy as np
 import exifread
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
 from src.core.nima_aesthetic_engine import evaluate_nima_aesthetic_score
+from src.core.smart_crop_engine import calculate_golden_ratio_smart_crop
+from src.core.emotion_detector import detect_portrait_emotion_and_smile
 
 FACE_CASCADE = None
 EYE_CASCADE = None
@@ -490,6 +493,8 @@ def analyze_photo(file_path):
             "isQualityPass": False,
             "overallScore": 0,
             "nimaAnalysis": {"aestheticScore": 5.0, "ratingLabel": "⚠️ Không đọc được ảnh"},
+            "smartCrop": {"crop_1x1": "0,0,100,100", "description": "Không có dữ liệu crop"},
+            "emotionAnalysis": {"hasEmotionData": False, "description": "Không có dữ liệu cảm xúc"},
             "focalAnalysis": {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0},
             "faceAnalysis": {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE"},
             "colorPalette": {"dominantHex": ["#808080"], "colorHarmonyScore": 75},
@@ -515,8 +520,14 @@ def analyze_photo(file_path):
     clipping_analysis = analyze_clipping_and_range(gray)
     color_analysis = analyze_color_saturation_and_tone(img)
 
-    # ĐÁNH GIÁ ĐIỂM THẨM MỸ MÔ HÌNH NIMA (AESTHETIC SCORE 1.0 - 10.0)
+    # 1. Mini-AI NIMA Aesthetic Score Engine
     nima_analysis = evaluate_nima_aesthetic_score(img, gray)
+
+    # 2. Mini-AI Smart Crop Tỷ Lệ Vàng Engine
+    smart_crop = calculate_golden_ratio_smart_crop(img)
+
+    # 3. Mini-AI Emotion & Smile Detector Engine
+    emotion_analysis = detect_portrait_emotion_and_smile(gray, face_analysis)
 
     avg_brightness = float(np.mean(gray))
 
@@ -560,6 +571,8 @@ def analyze_photo(file_path):
         "fileSize": file_size,
         "tqi": tqi,
         "nimaAnalysis": nima_analysis,
+        "smartCrop": smart_crop,
+        "emotionAnalysis": emotion_analysis,
         "avgBrightness": round(avg_brightness, 1),
         "sharpnessScore": sharpness_score,
         "effectiveSharpness": round(effective_sharpness, 1),
