@@ -1,0 +1,11 @@
+# Ignore camera raw folders and temp files
+20*_*
+*.CR2
+*.JPG
+*.jpg
+*.tmp
+*.log
+node_modules/
+output/
+*_Curated/
+.DS_Store
