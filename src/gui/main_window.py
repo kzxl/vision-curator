@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính của ứng dụng Desktop App (Canon 5D M2 AI Studio)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Parallel Edition)
 """
 
 import os
@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
 
-from src.core.photo_analyzer import analyze_photo
+from src.core.photo_analyzer import analyze_photo, analyze_photos_batch_parallel
 from src.core.photo_deduplicator import deduplicate_photos
 from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
 from src.core.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
@@ -33,7 +33,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Modular Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Parallel Speed Edition)")
         self.geometry("1280 x 800")
         self.minsize(1080, 720)
 
@@ -131,14 +131,25 @@ class MainWindow(ctk.CTk):
             photo_record["analysis"] = analyze_photo(jpg_path)
 
         critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
+        analysis = photo_record["analysis"]
+        tqi = analysis.get("tqi", 70)
+        noise = analysis.get("noiseAnalysis", {})
+        bokeh = analysis.get("bokehAnalysis", {})
+        clip = analysis.get("clippingAnalysis", {})
+        color = analysis.get("colorAnalysis", {})
+
         detail_lines = [
             f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
             f"🏷️ TRẠNG THÁI: {photo_record['status']}",
+            f"🌟 ĐIỂM CHẤT LƯỢNG KỸ THUẬT (TQI): {tqi} / 100 điểm",
             f"--------------------------------------------------",
             f"🎯 THỂ LOẠI: {critique.get('category')}",
             f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
+            f"🌸 XÓA PHÔNG (BOKEH/DOF): {bokeh.get('description', 'N/A')}",
+            f"🔊 NHIỄU ISO (NOISE): {noise.get('description', 'N/A')}",
+            f"☀️ CLIPPING & RANGE: {clip.get('description', 'N/A')}",
+            f"🎨 TÔNG MÀU: {color.get('toneStatus', 'N/A')} | Sắc độ: {color.get('satStatus', 'N/A')}",
             f"📐 BỐ CỤC: {critique.get('composition')}",
-            f"💡 ÁNH SÁNG: {critique.get('lighting')}",
             f"--------------------------------------------------",
             f"📄 LÝ DO CHỌN: {critique.get('reason')}"
         ]
@@ -165,7 +176,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⏳ Đang chạy Stage 1: Giải mã điểm ảnh Laplacian & EXIF...")
+        self._set_ui_processing(True, "⏳ Đang phân tích ĐA LUỒNG SONG SONG (8 Threads CPU)...")
         threading.Thread(target=self._worker_stage1, args=(target_dir,), daemon=True).start()
 
     def _worker_stage1(self, input_dir):
@@ -175,32 +186,29 @@ class MainWindow(ctk.CTk):
             out_dir = r"d:\Canon 5D2\ImageSelected"
 
             pairs = scan_photo_pairs(input_dir)
-            total = len(pairs)
 
             if not pairs:
                 self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!"))
                 return
 
-            analyzed = []
-            for idx, pair in enumerate(pairs):
-                res = analyze_photo(pair["jpgPath"])
-                analyzed.append({**res, "pair": pair})
+            def real_time_progress(idx, total, path, res_pair):
+                critique_rt = generate_dynamic_visual_critique(path, res_pair)
+                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
 
-                # Cập nhật xem ảnh đang xử lý realtime trên màn hình GUI!
-                critique_realtime = generate_dynamic_visual_critique(pair["jpgPath"], res)
-                self.after(0, lambda i=idx+1, path=pair["jpgPath"], c=critique_realtime: self.preview_panel.update_processing_image_realtime(i, total, path, c))
+            # Thực thi Đa Luồng Song Song (8 CPU Workers)
+            analyzed = analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=real_time_progress)
 
             dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
             exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run)
 
             folder_name = os.path.basename(input_dir.rstrip("/\\"))
             for photo in self.photos_data:
-                matching_res = next((a for a in analyzed if a["fileName"] == f"{photo['baseName']}.JPG"), None)
+                matching_res = next((a for a in analyzed if a and a.get("fileName") == f"{photo['baseName']}.JPG"), None)
                 if matching_res:
                     photo["analysis"] = matching_res
                 photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1 Đa Luồng Song Song!"))
 
         except Exception as e:
             err_msg = str(e)
