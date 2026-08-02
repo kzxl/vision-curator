@@ -10,3 +10,4 @@ output/
 *_Curated/
 __pycache__/
 *.pyc
+*.pt
