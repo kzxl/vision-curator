@@ -11,3 +11,9 @@ output/
 __pycache__/
 *.pyc
 *.pt
+AISelect/
+ImageSelected/
+TrashQuarantine/
+.vscode/
+.curation_db.json
+.cache_analysis.json
