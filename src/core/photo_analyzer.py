@@ -1,5 +1,5 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & Quản lý Cơ sở Dữ liệu Nội bộ Thư mục (.curation_db.json)
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & Tích hợp Mô hình Mini-AI NIMA Thẩm mỹ Nhiếp ảnh
 """
 
 import os
@@ -9,6 +9,7 @@ import numpy as np
 import exifread
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from src.core.nima_aesthetic_engine import evaluate_nima_aesthetic_score
 
 FACE_CASCADE = None
 EYE_CASCADE = None
@@ -25,10 +26,6 @@ def get_folder_db_path(folder_path):
     return os.path.join(folder_path, DB_FILE_NAME)
 
 def load_folder_db(folder_path):
-    """
-    Nạp Cơ sở Dữ liệu Nội bộ (.curation_db.json) của thư mục
-    Trả về dict dạng: {"folderInfo": {...}, "records": {base_name: analysis_dict}}
-    """
     db_path = get_folder_db_path(folder_path)
     old_cache_path = os.path.join(folder_path, ".cache_analysis.json")
 
@@ -51,9 +48,6 @@ def load_folder_db(folder_path):
     return {"folderInfo": {}, "records": {}}
 
 def save_folder_db(folder_path, db_data):
-    """
-    Lưu Cơ sở Dữ liệu Nội bộ (.curation_db.json) cho thư mục
-    """
     db_path = get_folder_db_path(folder_path)
     try:
         db_data["folderInfo"] = {
@@ -379,7 +373,7 @@ def analyze_color_saturation_and_tone(img):
         "toneDiff": round(tone_diff, 1)
     }
 
-def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info, face_info=None, color_harmony=None):
+def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info, face_info=None, color_harmony=None, nima_info=None):
     tqi = 70.0
 
     eff_sharp = max(sharpness, focal_sharpness)
@@ -416,6 +410,13 @@ def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info,
 
     if color_harmony and color_harmony.get("colorHarmonyScore", 0) >= 90:
         tqi += 5.0
+
+    if nima_info and nima_info.get("aestheticScore"):
+        n_score = nima_info.get("aestheticScore", 7.0)
+        if n_score >= 8.5:
+            tqi += 10.0
+        elif n_score < 6.0:
+            tqi -= 15.0
 
     return max(0, min(100, int(round(tqi))))
 
@@ -488,6 +489,7 @@ def analyze_photo(file_path):
             "stars": 1,
             "isQualityPass": False,
             "overallScore": 0,
+            "nimaAnalysis": {"aestheticScore": 5.0, "ratingLabel": "⚠️ Không đọc được ảnh"},
             "focalAnalysis": {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0},
             "faceAnalysis": {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE"},
             "colorPalette": {"dominantHex": ["#808080"], "colorHarmonyScore": 75},
@@ -513,6 +515,9 @@ def analyze_photo(file_path):
     clipping_analysis = analyze_clipping_and_range(gray)
     color_analysis = analyze_color_saturation_and_tone(img)
 
+    # ĐÁNH GIÁ ĐIỂM THẨM MỸ MÔ HÌNH NIMA (AESTHETIC SCORE 1.0 - 10.0)
+    nima_analysis = evaluate_nima_aesthetic_score(img, gray)
+
     avg_brightness = float(np.mean(gray))
 
     exposure_status = "NORMAL"
@@ -532,7 +537,7 @@ def analyze_photo(file_path):
     composition = analyze_composition(gray)
     exif_info = get_exif_info(file_path)
 
-    tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis, face_analysis, color_palette)
+    tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis, face_analysis, color_palette, nima_analysis)
 
     normalized_sharpness = min(200.0, effective_sharpness)
     overall_score = round(normalized_sharpness * 0.6 + composition["compositionScore"] * 0.4, 1)
@@ -554,6 +559,7 @@ def analyze_photo(file_path):
         "filePath": file_path,
         "fileSize": file_size,
         "tqi": tqi,
+        "nimaAnalysis": nima_analysis,
         "avgBrightness": round(avg_brightness, 1),
         "sharpnessScore": sharpness_score,
         "effectiveSharpness": round(effective_sharpness, 1),

@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (Cơ Sở Dữ Liệu Nội Bộ .curation_db.json)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Tích Hợp Mô Hình Mini-AI NIMA Aesthetic Score 1.0 - 10.0)
 """
 
 import os
@@ -40,7 +40,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Studio (Local Folder Database .curation_db.json)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (Google NIMA Aesthetic Engine 1.0 - 10.0)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -107,7 +107,6 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=choice)
 
     def _load_photos_list(self):
-        """ĐỐI CHIẾU DIFF & SYNC VỚI CƠ SỞ DỮ LIỆU NỘI BỘ (.curation_db.json)"""
         target_dir = self.sidebar.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             return
@@ -162,7 +161,6 @@ class MainWindow(ctk.CTk):
                     "bestDuplicateName": None
                 })
 
-        # NẾU CÓ DỮ LIỆU DB -> TỰ ĐỘNG ĐỐI CHIẾU TRÙNG LẶP BURST SHOTS TỨC THÌ
         if cached_analyzed_list:
             dedup_results = deduplicate_photos(cached_analyzed_list, threshold_distance=self.sidebar.threshold_val.get())
             best_shots = dedup_results.get("bestShots", [])
@@ -178,11 +176,11 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
         
         if cached_count == len(pairs) and len(pairs) > 0:
-            self.status_label.configure(text=f"🗄️ DB Nội bộ (.curation_db.json): Đã nạp thành công dữ liệu {len(pairs)} ảnh (0.01s).")
+            self.status_label.configure(text=f"🗄️ DB NIMA Aesthetic Engine: Đã nạp thành công dữ liệu {len(pairs)} ảnh (0.01s).")
         elif cached_count > 0:
             self.status_label.configure(text=f"🗄️ DB Nội bộ: Đã nạp {cached_count}/{len(pairs)} ảnh. Có {len(pairs) - cached_count} ảnh mới cần phân tích bổ sung.")
         else:
-            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để tạo DB Nội bộ.")
+            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc NIMA.")
 
     def _on_photo_selected(self, base_name):
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
@@ -202,7 +200,7 @@ class MainWindow(ctk.CTk):
                 f"📸 TẬP TIN: {base_name}.JPG (.CR2)\n"
                 f"🏷️ TRẠNG THÁI: {photo_record['status']}\n"
                 f"--------------------------------------------------\n"
-                f"⏳ Đang nạp thông số EXIF & phân tích AI thị giác cho '{base_name}.JPG'...\n"
+                f"⏳ Đang nạp thông số EXIF & phân tích NIMA AI thị giác cho '{base_name}.JPG'...\n"
                 f"Vui lòng đợi trong giây lát...\n"
             )
             self.preview_panel.render_details(loading_msg)
@@ -222,6 +220,10 @@ class MainWindow(ctk.CTk):
         photo_record["category"] = critique.get("category", "Tất cả")
 
         tqi = analysis.get("tqi", 70)
+        nima = analysis.get("nimaAnalysis", {})
+        n_score = nima.get("aestheticScore", 7.0)
+        n_label = nima.get("ratingLabel", "Nhiếp ảnh NIMA")
+
         noise = analysis.get("noiseAnalysis", {})
         bokeh = analysis.get("bokehAnalysis", {})
         clip = analysis.get("clippingAnalysis", {})
@@ -240,7 +242,7 @@ class MainWindow(ctk.CTk):
             reason_text = (
                 f"🗑️ ĐỀ XUẤT XÓA (TRÙNG LẶP - NOT RECOMMENDED):\n"
                 f"  • Lý do từ chối: Trùng lặp với ảnh chụp liên tiếp nét hơn '{best_name}.JPG'\n"
-                f"  • Điểm TQI: {tqi}/100 điểm (Có điểm chất lượng kém hơn ảnh Best Shot)\n"
+                f"  • Điểm TQI: {tqi}/100 điểm | NIMA: {n_score}/10.0\n"
                 f"  • Hành động đề xuất: Di chuyển vào TrashQuarantine/ để giải phóng bộ nhớ đĩa."
             )
 
@@ -248,6 +250,7 @@ class MainWindow(ctk.CTk):
             f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
             f"🏷️ TRẠNG THÁI: {photo_record['status']}",
             f"🌟 ĐIỂM CHẤT LƯỢNG KỸ THUẬT (TQI): {tqi} / 100 điểm",
+            f"🏆 ĐIỂM THẨM MỸ NIMA AI: {n_score} / 10.0 điểm ({n_label})",
             f"--------------------------------------------------",
             f"🎯 THỂ LOẠI: {critique.get('category')}",
             f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
@@ -317,7 +320,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ & Cập nhật Cơ sở dữ liệu Nội bộ (.curation_db.json)...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ & Chấm Điểm Thẩm Mỹ NIMA AI Engine (8 Threads CPU)...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -366,7 +369,7 @@ class MainWindow(ctk.CTk):
                     photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
                     self.after(0, lambda p_rec=photo: self.photo_list_view.update_single_row(p_rec["baseName"], p_rec))
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & Lưu DB Nội bộ (.curation_db.json)!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & Chấm điểm Thẩm mỹ NIMA Engine!"))
 
         except Exception as e:
             err_msg = str(e)
