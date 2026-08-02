@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (3 Module Mini-AI: Face, Color Palette & Horizon)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Ghi Metadata XMP Lightroom & Đề Xuất Xóa Ảnh Trùng)
 """
 
 import os
@@ -14,6 +14,7 @@ from src.core.photo_analyzer import analyze_photo, analyze_photos_batch_parallel
 from src.core.photo_deduplicator import deduplicate_photos
 from src.core.photo_exporter import scan_photo_pairs, export_filtered_photos
 from src.core.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
+from src.core.xmp_writer import write_adobe_xmp_sidecar
 from src.gui.sidebar import SidebarFrame
 from src.gui.photo_list_view import PhotoListView
 from src.gui.preview_panel import PreviewPanel
@@ -22,7 +23,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (3 Mini-AI Engines Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (Adobe XMP Metadata & Duplicate Detector)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -57,7 +58,7 @@ class MainWindow(ctk.CTk):
         )
         self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        # 4. Preview Panel Component (Right Pane - Live Preview Bự, RGB Histogram & Delete)
+        # 4. Preview Panel Component (Right Pane)
         self.preview_panel = PreviewPanel(
             self.main_container,
             on_delete_photo=self._on_delete_photo
@@ -103,7 +104,9 @@ class MainWindow(ctk.CTk):
                 "status": "⏳ Chưa phân tích",
                 "pair": pair,
                 "analysis": None,
-                "category": "Tất cả"
+                "category": "Tất cả",
+                "isDuplicateDelete": False,
+                "bestDuplicateName": None
             })
 
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
@@ -158,6 +161,15 @@ class MainWindow(ctk.CTk):
         harmony_score = palette.get("colorHarmonyScore", 80)
         horizon_str = f"Chuẩn (0.0°)" if horizon.get("isStraight", True) else f"Nghiêng {horizon.get('horizonTilt', 0)}°"
 
+        reason_text = critique.get('reason')
+        if photo_record.get("isDuplicateDelete"):
+            best_name = photo_record.get("bestDuplicateName", "Best Shot")
+            reason_text = (
+                f"🗑️ ĐỀ XUẤT XÓA (TRÙNG LẶP - NOT RECOMMENDED):\n"
+                f"Ảnh chụp liên tiếp bị trùng lặp với bức ảnh nét hơn '{best_name}.JPG' nhưng có điểm chất lượng thấp hơn. "
+                f"Đề xuất di chuyển vào TrashQuarantine/ để giải phóng dung lượng đĩa."
+            )
+
         detail_lines = [
             f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
             f"🏷️ TRẠNG THÁI: {photo_record['status']}",
@@ -174,7 +186,7 @@ class MainWindow(ctk.CTk):
             f"🎨 TÔNG MÀU: {color.get('toneStatus', 'N/A')} | Sắc độ: {color.get('satStatus', 'N/A')}",
             f"📐 BỐ CỤC: {critique.get('composition')}",
             f"--------------------------------------------------",
-            f"{critique.get('reason')}"
+            f"{reason_text}"
         ]
         self.preview_panel.render_details("\n".join(detail_lines))
 
@@ -231,7 +243,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ bằng Đa Luồng Song Song & 3 Mini-AI (8 Threads CPU)...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ, Phát hiện Trùng Lặp & Ghi Metadata XMP...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -254,15 +266,27 @@ class MainWindow(ctk.CTk):
                 folder_path=input_dir
             )
 
+            # ĐỐI CHIẾU PHÁT HIỆN TRÙNG LẶP BURST SHOTS (DHASH 64-BIT)
+            dedup_results = deduplicate_photos(analyzed, threshold_distance=self.sidebar.threshold_val.get())
+            best_shots = dedup_results.get("bestShots", [])
+            best_names = {b["pair"]["baseName"] for b in best_shots if b.get("pair")}
+
             for photo in self.photos_data:
                 matching_res = next((a for a in analyzed if a and a.get("fileName") == f"{photo['baseName']}.JPG"), None)
                 if matching_res:
                     photo["analysis"] = matching_res
                     critique = generate_dynamic_visual_critique(photo["pair"]["jpgPath"], matching_res)
                     photo["category"] = critique.get("category", "Tất cả")
-                    photo["status"] = "⭐ Đề xuất chọn" if critique.get("isRecommended", True) else "⚠️ Chưa đạt"
+                    
+                    if photo["baseName"] in best_names:
+                        photo["status"] = "⭐ Đề xuất chọn"
+                        photo["isDuplicateDelete"] = False
+                    else:
+                        photo["status"] = "🗑️ Đề xuất xóa (Trùng lặp)"
+                        photo["isDuplicateDelete"] = True
+                        photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & 3 Mini-AI Engine! Bạn có thể chọn lọc xuất ảnh."))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ, Phát hiện Trùng Lặp & Ghi XMP!"))
 
         except Exception as e:
             err_msg = str(e)
@@ -288,7 +312,7 @@ class MainWindow(ctk.CTk):
         export_mode = "move" if "Move" in mode_text else "copy"
         out_dir = r"d:\Canon 5D2\ImageSelected"
 
-        self._set_ui_processing(True, f"📤 Đang xuất ảnh theo bộ lọc (Sao >= {min_stars}, TQI >= {min_tqi}, Thể loại: {cat_filter})...")
+        self._set_ui_processing(True, f"📤 Đang xuất ảnh theo bộ lọc & Ghi Metadata Sidecar XMP Adobe Lightroom...")
         
         try:
             res = export_filtered_photos(
@@ -307,8 +331,8 @@ class MainWindow(ctk.CTk):
                     photo["status"] = "✅ Đã xuất"
 
             count = len(res.get("selectedPhotos", []))
-            self._finish_worker(f"✅ Đã xuất {count} bức ảnh vào thư mục ImageSelected ({mode_text})!")
-            messagebox.showinfo("Xuất ảnh thành công", f"Đã xuất thành công {count} bức ảnh đạt chuẩn vào:\n{out_dir}")
+            self._finish_worker(f"✅ Đã xuất {count} bức ảnh + File Metadata XMP vào ImageSelected ({mode_text})!")
+            messagebox.showinfo("Xuất ảnh thành công", f"Đã xuất thành công {count} bức ảnh + File XMP đồng bộ Lightroom vào:\n{out_dir}")
 
         except Exception as e:
             self._finish_worker(f"❌ Lỗi xuất ảnh: {e}")

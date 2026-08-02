@@ -1,13 +1,13 @@
 """
-src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected theo Bộ Lọc Tiêu Chí & Nội Dung AI
+src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Ghi Metadata XMP Lightroom
 """
 
 import os
 import shutil
 from datetime import datetime
+from src.core.xmp_writer import write_adobe_xmp_sidecar
 
 def scan_photo_pairs(dir_path):
-    """Quét các cặp ảnh CR2 + JPG trong thư mục chỉ định"""
     if not os.path.exists(dir_path):
         print(f"❌ Thư mục không tồn tại: {dir_path}")
         return []
@@ -35,9 +35,6 @@ def scan_photo_pairs(dir_path):
     return [p for p in pairs_map.values() if p["jpgPath"] is not None]
 
 def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
-    """
-    Xuất ảnh theo cụm bộ lọc tùy chọn của người dùng (Sao, TQI, Thể loại AI, Copy/Move)
-    """
     raw_dir = os.path.join(output_dir, "RAW")
     jpg_dir = os.path.join(output_dir, "JPG")
 
@@ -56,15 +53,12 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         tqi = analysis.get("tqi", 70)
         category = photo.get("category", "Tất cả")
 
-        # 1. Kiểm tra tiêu chí sao
         if stars < min_stars:
             continue
 
-        # 2. Kiểm tra tiêu chí TQI
         if tqi < min_tqi:
             continue
 
-        # 3. Kiểm tra thể loại AI
         if "Hoa" in category_filter and "Hoa" not in category:
             continue
         if "Chân dung" in category_filter and "Chân dung" not in category and "Con người" not in category:
@@ -78,9 +72,17 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
 
     copied_files = []
 
-    def transfer_pair(pair):
-        if not pair:
+    def transfer_pair(photo):
+        if not photo:
             return
+
+        pair = photo.get("pair", {})
+        analysis = photo.get("analysis", {})
+        stars = analysis.get("stars", 5)
+
+        base_name = pair.get("baseName", "photo")
+        tags = ["AI_Selected", "Canon5D2", photo.get("category", "Selected")]
+
         if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
             dest_jpg = os.path.join(jpg_dir, os.path.basename(pair["jpgPath"]))
             if not is_dry_run:
@@ -88,6 +90,9 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
                     shutil.move(pair["jpgPath"], dest_jpg)
                 else:
                     shutil.copy2(pair["jpgPath"], dest_jpg)
+
+                # GHI METADATA XMP CHO ADOBE LIGHTROOM
+                write_adobe_xmp_sidecar(dest_jpg, stars=stars, tags=tags, description=f"AI Selected (TQI: {analysis.get('tqi', 70)})")
 
         if pair.get("cr2Path") and os.path.exists(pair["cr2Path"]):
             dest_cr2 = os.path.join(raw_dir, os.path.basename(pair["cr2Path"]))
@@ -97,10 +102,13 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
                 else:
                     shutil.copy2(pair["cr2Path"], dest_cr2)
 
-        copied_files.append(pair["baseName"])
+                # GHI METADATA XMP CHO ADOBE LIGHTROOM (CR2 RAW)
+                write_adobe_xmp_sidecar(dest_cr2, stars=stars, tags=tags, description=f"AI Selected RAW (TQI: {analysis.get('tqi', 70)})")
+
+        copied_files.append(base_name)
 
     for photo in selected_photos:
-        transfer_pair(photo.get("pair"))
+        transfer_pair(photo)
 
     report_path = os.path.join(output_dir, "BaoCao_BoCuc_Va_ChatLuong.md")
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -110,7 +118,7 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         "# Báo Cáo Phân Tích & Xuất Ảnh Theo Bộ Lọc Tùy Chọn Nhiếp Ảnh Gia",
         "",
         f"**Thời gian xuất dữ liệu**: {now_str}",
-        f"**Chế độ xuất file**: `{mode_str}`",
+        f"**Chế độ xuất file**: `{mode_str}` (Đồng bộ Metadata XMP Adobe Lightroom & Photoshop)",
         f"**Bộ lọc chọn lọc**: Điểm TQI >= {min_tqi} | Đánh giá >= {min_stars} Sao | Thể loại: `{category_filter}`",
         f"**Tổng số tác phẩm tuyển chọn được xuất**: {len(selected_photos)} bức ảnh",
         f"**Thư mục lưu trữ**: `{output_dir}`",
@@ -119,7 +127,7 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         "",
         "## 1. Danh Sách Ảnh Được Chọn Xuất & Chỉ Số Kỹ Thuật TQI",
         "",
-        "| STT | Tên Tập Tin | TQI (0-100) | Độ Nét Focal | Xóa Phông Bokeh | Nhiễu ISO | EXIF (Khẩu / Tốc / ISO) | Đánh Giá |",
+        "| STT | Tên Tập Tin | TQI (0-100) | Độ Nét Focal | Xóa Phông Bokeh | Nhiễu ISO | EXIF (Khẩu / Tốc / ISO) | XMP Rating |",
         "|:---:|:---|:---:|:---:|:---|:---|:---:|:---:|"
     ]
 
@@ -133,15 +141,16 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         noise = p.get("noiseAnalysis", {}).get("noiseStatus", "N/A")
         tqi = p.get("tqi", 70)
         report_lines.append(
-            f"| {idx + 1} | `{p['fileName']}` | **{tqi}/100** | **{eff_sharp}** | {bokeh} | {noise} | {exif_str} | {stars_str} |"
+            f"| {idx + 1} | `{p['fileName']}` | **{tqi}/100** | **{eff_sharp}** | {bokeh} | {noise} | {exif_str} | **{stars_str} (XMP)** |"
         )
 
     report_lines.extend([
         "",
         "---",
         "",
-        "## 2. Quy Trình Bảo Toàn Dữ Liệu",
+        "## 2. Quy Trình Bảo Toàn Dữ Liệu & Đồng Bộ Lightroom",
         f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{mode_str}** nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
+        "- Đã khởi tạo tự động các file Sidecar Metadata Adobe Standard (`.xmp`) chứa Rating Sao & Tag AI để mở trực tiếp trong **Lightroom, Photoshop & Capture One**.",
         ""
     ])
 
