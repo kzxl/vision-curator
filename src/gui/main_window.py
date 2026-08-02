@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Trạng Thái Ban Đầu Chưa Phân Tích & Đề Xuất Chọn Tự Động)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (3 Module Mini-AI: Face, Color Palette & Horizon)
 """
 
 import os
@@ -22,7 +22,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Smart Curation & Recommendations)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (3 Mini-AI Engines Edition)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -89,7 +89,6 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=choice)
 
     def _load_photos_list(self):
-        """Khởi tạo danh sách ảnh ban đầu - Trạng thái mặc định là '⏳ Chưa phân tích'"""
         target_dir = self.sidebar.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             return
@@ -151,6 +150,13 @@ class MainWindow(ctk.CTk):
         bokeh = analysis.get("bokehAnalysis", {})
         clip = analysis.get("clippingAnalysis", {})
         color = analysis.get("colorAnalysis", {})
+        face = analysis.get("faceAnalysis", {})
+        palette = analysis.get("colorPalette", {})
+        horizon = analysis.get("horizonAnalysis", {})
+
+        palette_str = " ".join(palette.get("dominantHex", ["#808080"]))
+        harmony_score = palette.get("colorHarmonyScore", 80)
+        horizon_str = f"Chuẩn (0.0°)" if horizon.get("isStraight", True) else f"Nghiêng {horizon.get('horizonTilt', 0)}°"
 
         detail_lines = [
             f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
@@ -159,6 +165,9 @@ class MainWindow(ctk.CTk):
             f"--------------------------------------------------",
             f"🎯 THỂ LOẠI: {critique.get('category')}",
             f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
+            f"🎨 BẢNG MÀU PALETTE: {palette_str} (Color Harmony: {harmony_score}/100)",
+            f"👀 CHÂN DỤNG & MẮT: {face.get('description', 'N/A')}",
+            f"📐 ĐƯỜNG CHÂN TRỜI: {horizon_str}",
             f"🌸 XÓA PHÔNG (BOKEH/DOF): {bokeh.get('description', 'N/A')}",
             f"🔊 NHIỄU ISO (NOISE): {noise.get('description', 'N/A')}",
             f"☀️ CLIPPING & RANGE: {clip.get('description', 'N/A')}",
@@ -214,7 +223,6 @@ class MainWindow(ctk.CTk):
             self.preview_panel.reset_title()
 
     def _run_full_analysis(self):
-        """1-NÚT DUY NHẤT: Bắt đầu phân tích toàn bộ ảnh (Laplacian, EXIF, TQI & AI Vision)"""
         if self.is_processing:
             return
 
@@ -223,7 +231,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ bằng Đa Luồng Song Song (8 Threads CPU)...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ bằng Đa Luồng Song Song & 3 Mini-AI (8 Threads CPU)...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -254,14 +262,13 @@ class MainWindow(ctk.CTk):
                     photo["category"] = critique.get("category", "Tất cả")
                     photo["status"] = "⭐ Đề xuất chọn" if critique.get("isRecommended", True) else "⚠️ Chưa đạt"
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ! Bạn có thể chọn lọc xuất ảnh."))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & 3 Mini-AI Engine! Bạn có thể chọn lọc xuất ảnh."))
 
         except Exception as e:
             err_msg = str(e)
             self.after(0, lambda: self._finish_worker(f"❌ Lỗi phân tích: {err_msg}"))
 
     def _export_filtered(self):
-        """XUẤT ÁNH THEO CỤM BỘ LỌC TÙY CHỌN CỦA NGUỜI DÙNG"""
         if not self.photos_data:
             messagebox.showwarning("Thông báo", "Vui lòng chọn thư mục và phân tích ảnh trước khi xuất!")
             return

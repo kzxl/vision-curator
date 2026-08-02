@@ -1,6 +1,9 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật ảnh đa tiêu chí chuyên sâu (Deep Technical Analysis Engine)
-Hỗ trợ Đa luồng song song (ThreadPoolExecutor) & Caching bộ nhớ đệm (.cache_analysis.json)
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & 3 Module Mini-AI Chuyên Sâu (Deep Engine - OpenCV 5.0 Safe)
+Tích hợp:
+1. Mini-AI Nhận diện Chân dung & Mắt (Face & Eye Quality)
+2. Thuật toán Bảng Màu Thẩm Mỹ Palette (5 Dominant Hex Colors & Color Harmony 0-100)
+3. Thuật toán Đường Chân Trời Nghiêng (Horizon Tilt Angle) & Ánh Sáng Giờ Vàng
 """
 
 import os
@@ -10,11 +13,20 @@ import numpy as np
 import exifread
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+# Khởi tạo an toàn cho OpenCV 5.0 Alpha
+FACE_CASCADE = None
+EYE_CASCADE = None
+try:
+    if hasattr(cv2, 'CascadeClassifier') and hasattr(cv2, 'data'):
+        FACE_CASCADE = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+        EYE_CASCADE = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
+except Exception:
+    pass
+
 def get_cache_file_path(folder_path):
     return os.path.join(folder_path, ".cache_analysis.json")
 
 def load_cached_analysis(folder_path):
-    """Nạp kết quả phân tích từ file cache .cache_analysis.json nếu có"""
     cache_path = get_cache_file_path(folder_path)
     if os.path.exists(cache_path):
         try:
@@ -25,7 +37,6 @@ def load_cached_analysis(folder_path):
     return {}
 
 def save_cached_analysis(folder_path, cache_data):
-    """Lưu kết quả phân tích vào file cache .cache_analysis.json"""
     cache_path = get_cache_file_path(folder_path)
     try:
         with open(cache_path, "w", encoding="utf-8") as f:
@@ -34,7 +45,6 @@ def save_cached_analysis(folder_path, cache_data):
         print(f"⚠️ Không thể lưu cache: {e}")
 
 def get_exif_info(file_path):
-    """Trích xuất thông số EXIF thực tế từ file CR2 hoặc JPG (ISO, Khẩu độ, Tốc độ, Tiêu cự)"""
     exif_data = {
         "camera": "Canon EOS 5D Mark II",
         "iso": "N/A",
@@ -72,7 +82,6 @@ def get_exif_info(file_path):
     return exif_data
 
 def detect_subject_focal_sharpness(gray_img):
-    """Phát hiện các điểm lấy nét quan trọng (Focal Feature Points) và đo độ nét tại vùng chi tiết"""
     if gray_img is None or gray_img.size == 0:
         return {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0.0}
 
@@ -101,8 +110,146 @@ def detect_subject_focal_sharpness(gray_img):
         "focalSharpness": round(avg_focal_sharpness, 1)
     }
 
+# ---------------- MODULE 1: MINI-AI PHÁT HIỆN CHÂN DỤNG & MẮT ----------------
+def detect_face_and_eye_quality(gray_img):
+    """Mini-AI phát hiện số lượng khuôn mặt, đo độ nét mắt & kiểm tra nhắm mắt/mở mắt"""
+    if gray_img is None or FACE_CASCADE is None or FACE_CASCADE.empty():
+        return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không có dữ liệu khuôn mặt"}
+
+    try:
+        h, w = gray_img.shape
+        scale = 1.0
+        if h > 800:
+            scale = 800.0 / h
+            small_gray = cv2.resize(gray_img, (int(w * scale), 800))
+        else:
+            small_gray = gray_img
+
+        faces = FACE_CASCADE.detectMultiScale(small_gray, scaleFactor=1.1, minNeighbors=4, minSize=(40, 40))
+
+        if len(faces) == 0:
+            return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không phát hiện khuôn mặt"}
+
+        eye_count = 0
+        eye_sharpness_list = []
+
+        for (x, y, fw, fh) in faces:
+            face_roi = small_gray[y:y+fh, x:x+fw]
+            if EYE_CASCADE and not EYE_CASCADE.empty():
+                eyes = EYE_CASCADE.detectMultiScale(face_roi, scaleFactor=1.1, minNeighbors=3, minSize=(15, 15))
+                eye_count += len(eyes)
+                for (ex, ey, ew, eh) in eyes:
+                    eye_patch = face_roi[ey:ey+eh, ex:ex+ew]
+                    if eye_patch.size > 50:
+                        eye_sharpness_list.append(cv2.Laplacian(eye_patch, cv2.CV_64F).var())
+
+        avg_eye_sharpness = float(np.mean(eye_sharpness_list)) if eye_sharpness_list else 0.0
+
+        eye_status = "EYES_OPEN"
+        desc = f"Phát hiện {len(faces)} khuôn mặt nét căng, mắt mở tự nhiên"
+
+        if eye_count == 0 and len(faces) > 0:
+            eye_status = "POSSIBLE_BLINK"
+            desc = f"Phát hiện {len(faces)} khuôn mặt (Cảnh báo: Có thể chủ thể nhắm mắt/nhắm hờ)"
+
+        return {
+            "hasFace": True,
+            "faceCount": len(faces),
+            "eyeCount": eye_count,
+            "eyeSharpness": round(avg_eye_sharpness, 1),
+            "eyeStatus": eye_status,
+            "description": desc
+        }
+    except Exception:
+        return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không phát hiện khuôn mặt"}
+
+# ---------------- MODULE 2: THUẬT TOÁN BẢNG MÀU THẨM MỸ & COLOR HARMONY ----------------
+def analyze_color_harmony_palette(img):
+    """Trích xuất 5 màu chủ đạo Hex Palette & Chấm điểm Phối Màu Thẩm Mỹ Color Harmony (0-100)"""
+    if img is None:
+        return {"dominantHex": ["#808080"], "colorHarmonyScore": 75, "style": "NATURAL"}
+
+    try:
+        small = cv2.resize(img, (100, 100))
+        pixels = small.reshape(-1, 3).astype(np.float32)
+
+        criteria = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0)
+        _, labels, centers = cv2.kmeans(pixels, 5, None, criteria, 3, cv2.KMEANS_RANDOM_CENTERS)
+
+        counts = np.bincount(labels.flatten())
+        sorted_indices = np.argsort(counts)[::-1]
+        sorted_centers = centers[sorted_indices]
+
+        hex_colors = []
+        for center in sorted_centers:
+            b, g, r = int(center[0]), int(center[1]), int(center[2])
+            hex_colors.append(f"#{r:02x}{g:02x}{b:02x}".upper())
+
+        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+        hues = hsv[:, :, 0]
+        hue_std = float(np.std(hues))
+
+        harmony_score = 80
+        style = "HARMONIOUS"
+
+        if hue_std < 15.0:
+            harmony_score = 92
+            style = "ANALOGOUS_MONO"
+        elif 30.0 <= hue_std <= 60.0:
+            harmony_score = 95
+            style = "COMPLEMENTARY"
+        elif hue_std > 70.0:
+            harmony_score = 70
+            style = "HIGH_VARIANCE"
+
+        return {
+            "dominantHex": hex_colors[:5],
+            "colorHarmonyScore": harmony_score,
+            "style": style
+        }
+    except Exception:
+        return {"dominantHex": ["#808080"], "colorHarmonyScore": 75, "style": "NATURAL"}
+
+# ---------------- MODULE 3: ĐƯỜNG CHÂN TRỜI NGHIÊNG & ÁNH SÁNG GIỜ VÀNG ----------------
+def analyze_horizon_and_lighting_style(gray_img, img):
+    """Phát hiện độ nghiêng đường chân trời (Horizon Tilt Angle) & nhận diện Giờ Vàng (Golden Hour)"""
+    if gray_img is None:
+        return {"horizonTilt": 0.0, "isStraight": True, "lightingStyle": "NATURAL"}
+
+    try:
+        small_gray = cv2.resize(gray_img, (300, 300))
+        edges = cv2.Canny(small_gray, 50, 150)
+        lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=40, minLineLength=50, maxLineGap=10)
+
+        tilt_angles = []
+        if lines is not None:
+            for line in lines:
+                x1, y1, x2, y2 = line[0]
+                angle = np.degrees(np.arctan2(y2 - y1, x2 - x1))
+                if -35.0 <= angle <= 35.0:
+                    tilt_angles.append(angle)
+
+        avg_tilt = float(np.mean(tilt_angles)) if tilt_angles else 0.0
+        is_straight = abs(avg_tilt) <= 1.5
+
+        b, g, r = cv2.split(img)
+        mean_r, mean_b = float(np.mean(r)), float(np.mean(b))
+        lighting_style = "NATURAL"
+
+        if mean_r > mean_b * 1.35:
+            lighting_style = "GOLDEN_HOUR"
+        elif mean_b > mean_r * 1.2:
+            lighting_style = "COOL_BLUE_HOUR"
+
+        return {
+            "horizonTilt": round(avg_tilt, 1),
+            "isStraight": is_straight,
+            "lightingStyle": lighting_style
+        }
+    except Exception:
+        return {"horizonTilt": 0.0, "isStraight": True, "lightingStyle": "NATURAL"}
+
 def estimate_noise_level(gray_img):
-    """1. Ước tính độ nhiễu ISO / Hạt nhiễu (ISO Noise & Grain Estimation)"""
     if gray_img is None or gray_img.size == 0:
         return {"noiseVal": 0.0, "noiseStatus": "CLEAN", "description": "Ảnh mịn màng"}
 
@@ -126,7 +273,6 @@ def estimate_noise_level(gray_img):
     }
 
 def estimate_bokeh_and_dof(gray_img, focal_sharpness):
-    """2. Phân tích độ xóa phông Bokeh & Độ sâu trường ảnh (Depth of Field)"""
     height, width = gray_img.shape
     b_h = max(20, height // 6)
     b_w = max(20, width // 6)
@@ -152,7 +298,6 @@ def estimate_bokeh_and_dof(gray_img, focal_sharpness):
     }
 
 def analyze_clipping_and_range(gray_img):
-    """3. Phân tích Cháy sáng / Tối om chi tiết (Clipping Analysis)"""
     total_pixels = float(gray_img.size)
     highlight_clipped = (np.count_nonzero(gray_img >= 250) / total_pixels) * 100.0
     shadow_clipped = (np.count_nonzero(gray_img <= 5) / total_pixels) * 100.0
@@ -183,7 +328,6 @@ def analyze_clipping_and_range(gray_img):
     }
 
 def analyze_color_saturation_and_tone(img):
-    """4. Phân tích sắc màu & nhiệt độ màu (Color Saturation & Warm/Cool Tone)"""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     sat_mean = float(np.mean(hsv[:, :, 1]))
 
@@ -211,8 +355,7 @@ def analyze_color_saturation_and_tone(img):
         "toneDiff": round(tone_diff, 1)
     }
 
-def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info):
-    """5. Tính Chỉ Số Chất Lượng Kỹ Thuật Tổng Hợp TQI (Technical Quality Index 0 - 100)"""
+def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info, face_info=None, color_harmony=None):
     tqi = 70.0
 
     eff_sharp = max(sharpness, focal_sharpness)
@@ -241,10 +384,18 @@ def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info,
     if bokeh_info["dofStyle"] == "CREAMY_BOKEH":
         tqi += 5.0
 
+    if face_info and face_info.get("hasFace"):
+        if face_info.get("eyeStatus") == "EYES_OPEN":
+            tqi += 5.0
+        elif face_info.get("eyeStatus") == "POSSIBLE_BLINK":
+            tqi -= 15.0
+
+    if color_harmony and color_harmony.get("colorHarmonyScore", 0) >= 90:
+        tqi += 5.0
+
     return max(0, min(100, int(round(tqi))))
 
 def analyze_composition(gray_img):
-    """Phân tích bố cục dựa trên lưới 3x3 ma trận pixel thực sự."""
     height, width = gray_img.shape
     h_chunk = height // 3
     w_chunk = width // 3
@@ -290,7 +441,7 @@ def analyze_composition(gray_img):
     }
 
 def analyze_photo(file_path):
-    """Phân tích chi tiết chuyên sâu đa tiêu chí cho bức ảnh Canon 5D M2"""
+    """Phân tích chi tiết chuyên sâu đa tiêu chí kết hợp 3 Module Mini-AI mới (OpenCV 5.0 Safe)"""
     file_name = os.path.basename(file_path)
     file_size = os.path.getsize(file_path)
 
@@ -309,9 +460,12 @@ def analyze_photo(file_path):
             "isQualityPass": False,
             "overallScore": 0,
             "focalAnalysis": {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0},
-            "noiseAnalysis": {"noiseVal": 0, "noiseStatus": "UNKNOWN", "description": "Lỗi"},
-            "bokehAnalysis": {"borderSharpness": 0, "dofStyle": "UNKNOWN", "description": "Lỗi"},
-            "clippingAnalysis": {"dynamicRange": 0, "clipStatus": "UNKNOWN", "description": "Lỗi"},
+            "faceAnalysis": {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE"},
+            "colorPalette": {"dominantHex": ["#808080"], "colorHarmonyScore": 75},
+            "horizonAnalysis": {"horizonTilt": 0.0, "isStraight": True},
+            "noiseAnalysis": {"noiseVal": 0, "noiseStatus": "UNKNOWN"},
+            "bokehAnalysis": {"borderSharpness": 0, "dofStyle": "UNKNOWN"},
+            "clippingAnalysis": {"dynamicRange": 0, "clipStatus": "UNKNOWN"},
             "colorAnalysis": {"saturationVal": 0, "satStatus": "UNKNOWN", "toneStatus": "UNKNOWN"},
             "exif": {"camera": "Canon EOS 5D Mark II", "iso": "N/A", "aperture": "N/A", "shutterSpeed": "N/A", "focalLength": "N/A"},
             "composition": {"style": "UNKNOWN", "description": "Không thể đọc file ảnh", "compositionScore": 0}
@@ -322,6 +476,9 @@ def analyze_photo(file_path):
     sharpness_score = round(laplacian_var, 1)
 
     focal_analysis = detect_subject_focal_sharpness(gray)
+    face_analysis = detect_face_and_eye_quality(gray)
+    color_palette = analyze_color_harmony_palette(img)
+    horizon_analysis = analyze_horizon_and_lighting_style(gray, img)
     noise_analysis = estimate_noise_level(gray)
     bokeh_analysis = estimate_bokeh_and_dof(gray, max(sharpness_score, focal_analysis["focalSharpness"]))
     clipping_analysis = analyze_clipping_and_range(gray)
@@ -346,7 +503,7 @@ def analyze_photo(file_path):
     composition = analyze_composition(gray)
     exif_info = get_exif_info(file_path)
 
-    tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis)
+    tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis, face_analysis, color_palette)
 
     normalized_sharpness = min(200.0, effective_sharpness)
     overall_score = round(normalized_sharpness * 0.6 + composition["compositionScore"] * 0.4, 1)
@@ -374,6 +531,9 @@ def analyze_photo(file_path):
         "exposureStatus": exposure_status,
         "sharpnessStatus": sharpness_status,
         "focalAnalysis": focal_analysis,
+        "faceAnalysis": face_analysis,
+        "colorPalette": color_palette,
+        "horizonAnalysis": horizon_analysis,
         "noiseAnalysis": noise_analysis,
         "bokehAnalysis": bokeh_analysis,
         "clippingAnalysis": clipping_analysis,
@@ -386,13 +546,9 @@ def analyze_photo(file_path):
     }
 
 def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, folder_path=None):
-    """
-    Tốc độ cực nhanh: Phân tích danh sách bộ ảnh bằng Đa Luồng Song Song (ThreadPoolExecutor) & Caching (.cache_analysis.json)
-    """
     total = len(pairs)
     results = [None] * total
 
-    # Kiểm tra Caching
     cache_data = load_cached_analysis(folder_path) if folder_path else {}
     pairs_to_process = []
 
@@ -421,7 +577,6 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
                 idx, res_pair = future.result()
                 results[idx] = res_pair
                 if folder_path:
-                    # Bỏ bớt trường 'pair' khi ghi cache json
                     res_copy = {k: v for k, v in res_pair.items() if k != "pair"}
                     cache_data[res_pair["pair"]["baseName"]] = res_copy
 

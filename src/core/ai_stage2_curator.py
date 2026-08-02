@@ -1,5 +1,5 @@
 """
-src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Đề Xuất Chọn / Không Chọn Tự Động
+src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Phê Bình Đa Tiêu Chí + 3 Module Mini-AI
 """
 
 import os
@@ -33,7 +33,6 @@ CLASS_NAME_MAP_VI = {
 FALSE_POSITIVE_CLASSES = {"bird", "airplane", "kite", "umbrella", "handbag", "scissors", "frisbee", "teddy bear"}
 
 def detect_floral_botanical_features(img):
-    """Phát hiện bức ảnh có đặc trưng hoa lá / cây cảnh dựa trên dải màu HSV và sắc xanh lá"""
     if img is None:
         return False
 
@@ -48,7 +47,6 @@ def detect_floral_botanical_features(img):
     return has_green_bg and has_flower_petal_color
 
 def detect_ai_objects(file_path):
-    """Sử dụng YOLOv8 Nano nhận diện danh sách chủ thể và áp dụng bộ lọc thông minh cho hoa lá"""
     try:
         img = cv2.imread(file_path)
         is_flower = detect_floral_botanical_features(img)
@@ -77,7 +75,6 @@ def detect_ai_objects(file_path):
         return []
 
 def generate_dynamic_visual_critique(file_path, analysis=None):
-    """Phân tích đặc tính thị giác thực tế đa tiêu chí và quyết định Đề Xuất Chọn / Không Chọn"""
     if analysis is None:
         analysis = analyze_photo(file_path)
 
@@ -93,6 +90,9 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     bokeh = analysis.get("bokehAnalysis", {})
     noise = analysis.get("noiseAnalysis", {})
     color = analysis.get("colorAnalysis", {})
+    face = analysis.get("faceAnalysis", {})
+    palette = analysis.get("colorPalette", {})
+    horizon = analysis.get("horizonAnalysis", {})
 
     detected_objects = detect_ai_objects(file_path)
     
@@ -117,16 +117,20 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
 
     style_desc = comp.get("description", "Bố cục phân bổ hài hòa")
     bokeh_desc = bokeh.get("description", "Độ sâu trường ảnh vừa phải")
-    composition = f"{style_desc} kết hợp {bokeh_desc} (Kiểu: {comp.get('style', 'NATURAL')})."
+    horizon_desc = "Đường chân trời chuẩn" if horizon.get("isStraight", True) else f"Đường chân trời nghiêng {horizon.get('horizonTilt')}°"
+    composition = f"{style_desc} kết hợp {bokeh_desc} ({horizon_desc})."
 
-    # ĐỀ XUẤT CHỌN HOẶC ĐỀ XUẤT KHÔNG CHỌN
     is_recommended = (tqi >= 65 or stars >= 4) and eff_sharpness >= 50.0
+
+    palette_hex_str = " ".join(palette.get("dominantHex", ["#808080"]))
+    face_desc = face.get("description", "")
 
     if is_recommended:
         reason = (
             f"⭐ ĐỀ XUẤT CHỌN (RECOMMENDED BEST SHOTS):\n"
             f"{ai_note} Đạt chỉ số chất lượng TQI: {tqi}/100 với độ nét lấy nét: {eff_sharpness}. "
-            f"{noise.get('description', '')}. Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}. Đủ tiêu chuẩn tuyển chọn cao."
+            f"{face_desc}. Bảng màu Palette: {palette_hex_str} (Color Harmony: {palette.get('colorHarmonyScore', 80)}/100). "
+            f"{noise.get('description', '')}. Thông số Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}. Đủ tiêu chuẩn tuyển chọn cao."
         )
     else:
         reject_reasons = []
@@ -136,12 +140,14 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
             reject_reasons.append(f"chỉ số TQI thấp ({tqi}/100 điểm)")
         if exp_status != "NORMAL":
             reject_reasons.append(f"phơi sáng không đạt ({exp_status})")
+        if face.get("eyeStatus") == "POSSIBLE_BLINK":
+            reject_reasons.append("chủ thể nhắm mắt/nhắm hờ")
 
         reason_str = ", ".join(reject_reasons) if reject_reasons else "chất lượng tổng thể chưa đạt tiêu chuẩn"
         reason = (
             f"⚠️ ĐỀ XUẤT KHÔNG CHỌN (NOT RECOMMENDED):\n"
             f"Ảnh chưa đạt tiêu chuẩn do {reason_str}. "
-            f"Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
+            f"Thông số Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
         )
 
     return {
@@ -157,7 +163,6 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     }
 
 def process_ai_selection(folder_name, ai_selections=None, progress_callback=None):
-    """Xử lý tuyển chọn nghệ thuật AI Stage 2 với hỗ trợ Real-time Callback"""
     root_dir = r"d:\Canon 5D2"
     source_folder = os.path.join(root_dir, folder_name)
     image_selected_folder = os.path.join(root_dir, "ImageSelected", "JPG")
