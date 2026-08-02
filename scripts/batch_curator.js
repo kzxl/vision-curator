@@ -1,6 +1,6 @@
 /**
- * batch_curator.js - Quét toàn bộ kho ảnh d:\Canon 5D2, phân tích độ nét, bố cục, loại trùng
- * và tổng hợp ảnh đẹp vào thư mục d:\Canon 5D2\ImageSelected\<TênThưMục>
+ * batch_curator.js - Quét toàn bộ kho ảnh (d:\Canon 5D2 hoặc F:\Canon 5D2), phân tích độ nét, bố cục, loại trùng
+ * và tổng hợp ảnh đẹp vào thư mục ImageSelected\<TênThưMục>
  */
 
 const fs = require('fs');
@@ -9,7 +9,13 @@ const { analyzePhoto } = require('./photo_analyzer');
 const { deduplicatePhotos } = require('./photo_deduplicator');
 const { scanPhotoPairs } = require('./photo_exporter');
 
-const rootDir = 'd:\\Canon 5D2';
+const args = process.argv.slice(2);
+function getArgValue(flag) {
+  const index = args.indexOf(flag);
+  return index !== -1 && index + 1 < args.length ? args[index + 1] : null;
+}
+
+const rootDir = path.resolve(getArgValue('--dir') || 'd:\\Canon 5D2');
 const masterOutputDir = path.join(rootDir, 'ImageSelected');
 
 console.log(`\n===========================================================================`);
@@ -19,7 +25,7 @@ console.log(`===================================================================
 
 const entries = fs.readdirSync(rootDir, { withFileTypes: true });
 const targetFolders = entries
-  .filter(e => e.isDirectory() && (e.name.startsWith('20') || e.name.startsWith('2000')))
+  .filter(e => e.isDirectory() && (e.name.startsWith('20') || e.name.startsWith('2000')) && e.name !== 'ImageSelected' && e.name !== 'AISelect' && e.name !== 'TrashQuarantine')
   .map(e => e.name)
   .sort();
 
@@ -39,17 +45,14 @@ for (let i = 0; i < targetFolders.length; i++) {
   console.log(`---------------------------------------------------------------------------`);
   console.log(`[Thư mục ${i + 1}/${targetFolders.length}] 📂 Đang xử lý: "${folderName}" (${pairs.length} bộ ảnh)...`);
 
-  // Phân tích kỹ thuật & Bố cục
   const analyzedPhotos = pairs.map(pair => ({
     ...analyzePhoto(pair.jpgPath),
     pair
   }));
 
-  // Gom nhóm trùng lặp
   const dedupResults = deduplicatePhotos(analyzedPhotos, 10);
   const selectedPhotos = dedupResults.bestShots.filter(p => p.stars >= 4);
 
-  // Tạo thư mục đích cho từng ngày chụp
   const folderOutDir = path.join(masterOutputDir, folderName);
   const rawDir = path.join(folderOutDir, 'RAW');
   const jpgDir = path.join(folderOutDir, 'JPG');
@@ -69,10 +72,10 @@ for (let i = 0; i < targetFolders.length; i++) {
     copyCount++;
   }
 
-  // Tạo báo cáo địa phương cho thư mục này
   const reportPath = path.join(folderOutDir, 'BaoCao_BoCuc.md');
   const localReport = `# Báo Cáo Phân Tích Bố Cục & Chọn Ảnh - Thư Mục ${folderName}
 
+**Ổ đĩa**: \`${rootDir}\`
 **Ngày xử lý**: ${new Date().toLocaleString('vi-VN')}
 **Tổng bộ ảnh nguồn**: ${pairs.length}
 **Ảnh được chọn vào ImageSelected**: ${selectedPhotos.length} bức ảnh
@@ -97,10 +100,10 @@ ${selectedPhotos.map((p, idx) => `| ${idx + 1} | \`${p.fileName}\` | **${p.sharp
   });
 }
 
-// Xuất Master Report tổng hợp toàn bộ các thư mục
 const masterReportPath = path.join(masterOutputDir, 'Master_Summary_Report.md');
 const masterReportContent = `# Master Report: Tổng Hợp Phân Loại Kho Ảnh Canon 5D Mark II
 
+**Ổ đĩa**: \`${rootDir}\`
 **Ngày quét tổng thể**: ${new Date().toLocaleString('vi-VN')}
 **Tổng số thư mục đã xử lý**: ${masterSummary.length} thư mục
 **Thư mục kết quả**: \`${masterOutputDir}\`
@@ -116,9 +119,9 @@ ${masterSummary.map((s, idx) => `| ${idx + 1} | \`${s.folderName}\` | ${s.totalP
 ---
 
 ## 🎯 Tổng Kết Kho Ảnh
-- **Tổng số ảnh trong toàn bộ kho**: ${masterSummary.reduce((acc, curr) => acc + curr.totalPairs, 0)} bộ ảnh
-- **Tổng số ảnh đẹp tuyển chọn**: **${masterSummary.reduce((acc, curr) => acc + curr.selectedCount, 0)}** bộ ảnh (Đã phân loại sang RAW và JPG)
-- **Tổng số ảnh trùng lặp**: ${masterSummary.reduce((acc, curr) => acc + curr.duplicatesCount, 0)} bộ ảnh
+- **Tổng số ảnh trong toàn bộ kho**: ${masterSummary.reduce((sum, item) => sum + item.totalPairs, 0)} bộ ảnh
+- **Tổng số ảnh đẹp tuyển chọn**: **${masterSummary.reduce((sum, item) => sum + item.selectedCount, 0)}** bộ ảnh
+- **Tổng số ảnh trùng lặp**: ${masterSummary.reduce((sum, item) => sum + item.duplicatesCount, 0)} bộ ảnh
 
 ---
 *Tự động khởi tạo bởi Antigravity Photo Curator Skills*
@@ -127,6 +130,6 @@ ${masterSummary.map((s, idx) => `| ${idx + 1} | \`${s.folderName}\` | ${s.totalP
 fs.writeFileSync(masterReportPath, masterReportContent, 'utf-8');
 
 console.log(`\n===========================================================================`);
-console.log(`🎉 HOÀN THÀNH BATCH QUÉT TOÀN BỘ CÁC THƯ MỤC!`);
+console.log(`🎉 HOÀN THÀNH BATCH QUÉT TOÀN BỘ CÁC THƯ MỤC TẠI ${rootDir}!`);
 console.log(`📄 Master Report đã tạo tại: "${masterReportPath}"`);
 console.log(`===========================================================================\n`);

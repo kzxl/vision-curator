@@ -1,25 +1,31 @@
 /**
  * run_ai_stage2_all.js - Chạy Giai đoạn 2 (AI Vision Curation) trên toàn bộ các thư mục
  * Đọc các ảnh đạt chuẩn kỹ thuật từ ImageSelected, chọn ra tác phẩm nghệ thuật đẹp nhất
- * đưa vào d:\Canon 5D2\AISelect\<TênThưMục> kèm file AI_Selection_Notes.md.
+ * đưa vào AISelect\<TênThưMục> kèm file AI_Selection_Notes.md.
  */
 
 const fs = require('fs');
 const path = require('path');
 const { analyzePhoto } = require('./photo_analyzer');
 
-const rootDir = 'd:\\Canon 5D2';
+const args = process.argv.slice(2);
+function getArgValue(flag) {
+  const index = args.indexOf(flag);
+  return index !== -1 && index + 1 < args.length ? args[index + 1] : null;
+}
+
+const rootDir = path.resolve(getArgValue('--dir') || 'd:\\Canon 5D2');
 const imageSelectedDir = path.join(rootDir, 'ImageSelected');
 const aiSelectMasterDir = path.join(rootDir, 'AISelect');
 
 console.log(`\n===========================================================================`);
-console.log(`🎨 BẮT ĐẦU CHẠY GIAI ĐOẠN 2 (AI VISION SELECTION) TRÊN TOÀN BỘ KHO ÁNH`);
+console.log(`🎨 BẮT ĐẦU CHẠY GIAI ĐOẠN 2 (AI VISION SELECTION) TẠI: "${rootDir}"`);
 console.log(`📁 Thư mục nguồn Giai đoạn 1: "${imageSelectedDir}"`);
 console.log(`📁 Thư mục kết quả Giai đoạn 2: "${aiSelectMasterDir}"`);
 console.log(`===========================================================================\n`);
 
 if (!fs.existsSync(imageSelectedDir)) {
-  console.log(`❌ Chưa có thư mục ImageSelected! Hãy chạy Giai đoạn 1 trước.`);
+  console.log(`❌ Chưa có thư mục ImageSelected tại ${rootDir}! Hãy chạy Giai đoạn 1 trước.`);
   process.exit(1);
 }
 
@@ -45,20 +51,16 @@ for (let i = 0; i < folders.length; i++) {
   console.log(`---------------------------------------------------------------------------`);
   console.log(`[Thư mục ${i + 1}/${folders.length}] 👁️ AI đang nhìn & phân tích trực quan: "${folderName}" (${jpgFiles.length} ảnh candidates)...`);
 
-  // Phân tích hình ảnh
   const analyzed = jpgFiles.map(file => {
     const fullPath = path.join(folderJpgDir, file);
     return analyzePhoto(fullPath);
   });
 
-  // Sắp xếp theo điểm số tổng hợp (Nét + Bố cục)
   analyzed.sort((a, b) => b.overallScore - a.overallScore);
 
-  // Chọn top 35% tác phẩm nghệ thuật đỉnh nhất
   const targetCount = Math.max(1, Math.ceil(analyzed.length * 0.35));
   const aiTopPicks = analyzed.slice(0, targetCount);
 
-  // Tạo thư mục đầu ra AISelect
   const targetFolderDir = path.join(aiSelectMasterDir, folderName);
   const targetRawDir = path.join(targetFolderDir, 'RAW');
   const targetJpgDir = path.join(targetFolderDir, 'JPG');
@@ -81,10 +83,10 @@ for (let i = 0; i < folders.length; i++) {
     copyCount++;
   }
 
-  // Tạo file AI_Selection_Notes.md ghi chú trực quan
   const notesPath = path.join(targetFolderDir, 'AI_Selection_Notes.md');
   const notesContent = `# Báo Cáo Tuyển Chọn Nghệ Thuật AI (AISelect Stage 2) - Thư Mục ${folderName}
 
+**Ổ đĩa**: \`${rootDir}\`
 **Ngày phân tích trực quan**: ${new Date().toLocaleString('vi-VN')}
 **Tổng số ảnh từ Stage 1**: ${jpgFiles.length}
 **Ảnh tác phẩm nghệ thuật được chọn**: **${aiTopPicks.length}** bức ảnh
@@ -126,10 +128,10 @@ ${aiTopPicks.map((p, idx) => `
 const totalCandidates = masterSummary.reduce((sum, item) => sum + item.stage1Candidates, 0);
 const totalAiSelected = masterSummary.reduce((sum, item) => sum + item.aiSelectedCount, 0);
 
-// Xuất Master Report cho AISelect
 const masterReportPath = path.join(aiSelectMasterDir, 'Master_AI_Select_Report.md');
 const masterReportContent = `# Master Report: Tuyển Chọn Ảnh Nghệ Thuật AI (AISelect)
 
+**Ổ đĩa**: \`${rootDir}\`
 **Ngày hoàn tất Giai đoạn 2**: ${new Date().toLocaleString('vi-VN')}
 **Tổng số thư mục tuyển chọn**: ${masterSummary.length} thư mục
 **Thư mục kết quả**: \`${aiSelectMasterDir}\`
@@ -146,8 +148,8 @@ ${masterSummary.map((s, idx) => `| ${idx + 1} | \`${s.folderName}\` | ${s.stage1
 
 ## 🏆 Tổng Kết Giai Đoạn 2 (AI Vision Selection)
 - **Tổng số ảnh ứng viên từ Stage 1**: ${totalCandidates} ảnh
-- **Tổng số tác phẩm nghệ thuật đỉnh cao trong AISelect**: **${totalAiSelected}** ảnh (Đã đồng bộ RAW \`.CR2\` và \`.JPG\`)
-- **Tỷ lệ tinh lọc nghệ thuật**: Chọn ra ~30-35% bức ảnh xuất sắc nhất về góc máy, cảm xúc và bố cục.
+- **Tổng số tác phẩm nghệ thuật đỉnh cao trong AISelect**: **${totalAiSelected}** ảnh
+- **Tỷ lệ tinh lọc nghệ thuật**: Chọn ra ~30-35% bức ảnh xuất sắc nhất.
 
 ---
 *Tự động thực thi bởi Antigravity AI Vision Agent (Stage 2)*
@@ -156,6 +158,6 @@ ${masterSummary.map((s, idx) => `| ${idx + 1} | \`${s.folderName}\` | ${s.stage1
 fs.writeFileSync(masterReportPath, masterReportContent, 'utf-8');
 
 console.log(`\n===========================================================================`);
-console.log(`🎉 HOÀN THÀNH GIAI ĐOẠN 2 CHO TOÀN BỘ CÁC THƯ MỤC!`);
+console.log(`🎉 HOÀN THÀNH GIAI ĐOẠN 2 CHO TOÀN BỘ CÁC THƯ MỤC TẠI ${rootDir}!`);
 console.log(`📄 Master AI Report đã tạo tại: "${masterReportPath}"`);
 console.log(`===========================================================================\n`);
