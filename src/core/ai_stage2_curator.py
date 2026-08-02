@@ -1,5 +1,5 @@
 """
-src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Bộ Lọc Nhận Diện Hoa & Thực Vật Thông Minh
+src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Đề Xuất Chọn / Không Chọn Tự Động
 """
 
 import os
@@ -30,13 +30,10 @@ CLASS_NAME_MAP_VI = {
     "laptop": "Thiết bị Công nghệ (Laptop)"
 }
 
-# Các nhãn YOLO COCO dễ bị nhận diện nhầm khi chụp hoa lá cận cảnh
 FALSE_POSITIVE_CLASSES = {"bird", "airplane", "kite", "umbrella", "handbag", "scissors", "frisbee", "teddy bear"}
 
 def detect_floral_botanical_features(img):
-    """
-    Phát hiện bức ảnh có đặc trưng hoa lá / cây cảnh dựa trên dải màu HSV và sắc xanh lá
-    """
+    """Phát hiện bức ảnh có đặc trưng hoa lá / cây cảnh dựa trên dải màu HSV và sắc xanh lá"""
     if img is None:
         return False
 
@@ -51,9 +48,7 @@ def detect_floral_botanical_features(img):
     return has_green_bg and has_flower_petal_color
 
 def detect_ai_objects(file_path):
-    """
-    Sử dụng YOLOv8 Nano nhận diện danh sách chủ thể và áp dụng bộ lọc thông minh cho hoa lá
-    """
+    """Sử dụng YOLOv8 Nano nhận diện danh sách chủ thể và áp dụng bộ lọc thông minh cho hoa lá"""
     try:
         img = cv2.imread(file_path)
         is_flower = detect_floral_botanical_features(img)
@@ -68,13 +63,11 @@ def detect_ai_objects(file_path):
                 conf = float(box.conf[0].item())
                 cls_name = results[0].names[cls_id]
 
-                # Nếu là ảnh hoa lá nhưng YOLO nhận diện nhầm thành bird/kite/umbrella (do dataset COCO thiếu nhãn flower)
                 if is_flower and (cls_name in FALSE_POSITIVE_CLASSES) and conf < 0.85:
                     cls_name = "flower"
 
                 detected_items.append({"class": cls_name, "confidence": round(conf * 100, 1)})
 
-        # Nếu không có nhãn hoặc nhầm lẫn nhưng là ảnh hoa lá -> gán nhãn flower
         if is_flower and not any(i["class"] in ["flower", "potted plant", "vase", "person"] for i in detected_items):
             detected_items.insert(0, {"class": "flower", "confidence": 92.0})
 
@@ -84,17 +77,19 @@ def detect_ai_objects(file_path):
         return []
 
 def generate_dynamic_visual_critique(file_path, analysis=None):
-    """Phân tích đặc tính thị giác thực tế đa tiêu chí của bức ảnh kết hợp AI YOLOv8 Nano"""
+    """Phân tích đặc tính thị giác thực tế đa tiêu chí và quyết định Đề Xuất Chọn / Không Chọn"""
     if analysis is None:
         analysis = analyze_photo(file_path)
 
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     sharpness = analysis.get("sharpnessScore", 0)
+    eff_sharpness = analysis.get("effectiveSharpness", sharpness)
     comp = analysis.get("composition", {})
     exif = analysis.get("exif", {})
     avg_lum = analysis.get("avgBrightness", 128)
     exp_status = analysis.get("exposureStatus", "NORMAL")
     tqi = analysis.get("tqi", 70)
+    stars = analysis.get("stars", 3)
     bokeh = analysis.get("bokehAnalysis", {})
     noise = analysis.get("noiseAnalysis", {})
     color = analysis.get("colorAnalysis", {})
@@ -124,10 +119,30 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     bokeh_desc = bokeh.get("description", "Độ sâu trường ảnh vừa phải")
     composition = f"{style_desc} kết hợp {bokeh_desc} (Kiểu: {comp.get('style', 'NATURAL')})."
 
-    reason = (
-        f"{ai_note} Đạt chỉ số chất lượng TQI: {tqi}/100 với độ nét Laplacian: {sharpness}. "
-        f"{noise.get('description', '')}. Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
-    )
+    # ĐỀ XUẤT CHỌN HOẶC ĐỀ XUẤT KHÔNG CHỌN
+    is_recommended = (tqi >= 65 or stars >= 4) and eff_sharpness >= 50.0
+
+    if is_recommended:
+        reason = (
+            f"⭐ ĐỀ XUẤT CHỌN (RECOMMENDED BEST SHOTS):\n"
+            f"{ai_note} Đạt chỉ số chất lượng TQI: {tqi}/100 với độ nét lấy nét: {eff_sharpness}. "
+            f"{noise.get('description', '')}. Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}. Đủ tiêu chuẩn tuyển chọn cao."
+        )
+    else:
+        reject_reasons = []
+        if eff_sharpness < 50.0:
+            reject_reasons.append(f"ảnh bị mờ nét (Độ nét {eff_sharpness} < 50.0)")
+        if tqi < 60:
+            reject_reasons.append(f"chỉ số TQI thấp ({tqi}/100 điểm)")
+        if exp_status != "NORMAL":
+            reject_reasons.append(f"phơi sáng không đạt ({exp_status})")
+
+        reason_str = ", ".join(reject_reasons) if reject_reasons else "chất lượng tổng thể chưa đạt tiêu chuẩn"
+        reason = (
+            f"⚠️ ĐỀ XUẤT KHÔNG CHỌN (NOT RECOMMENDED):\n"
+            f"Ảnh chưa đạt tiêu chuẩn do {reason_str}. "
+            f"Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
+        )
 
     return {
         "baseName": base_name,
@@ -136,6 +151,7 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
         "composition": composition,
         "lighting": lighting,
         "reason": reason,
+        "isRecommended": is_recommended,
         "detectedObjects": detected_objects,
         "analysis": analysis
     }
@@ -170,6 +186,9 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
     copied_count = 0
 
     for item in ai_selections:
+        if not item.get("isRecommended", True):
+            continue
+
         base_name = item["baseName"]
 
         jpg_src = os.path.join(image_selected_folder, f"{base_name}.JPG")
@@ -190,11 +209,11 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
     report_lines = [
-        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2 - Visual Critique Core)",
+        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2)",
         "",
         f"**Thư mục ảnh chụp**: `{folder_name}`",
         f"**Thời gian AI YOLOv8 phân tích trực tiếp**: {now_str}",
-        f"**Tổng số ảnh tác phẩm được tuyển chọn**: {len(ai_selections)} bức ảnh",
+        f"**Tổng số ảnh tác phẩm được Đề xuất chọn**: {copied_count} bức ảnh",
         "",
         "---",
         "",
@@ -206,21 +225,22 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
         objs_str = ", ".join([f"{o['class']} ({o['confidence']}%)" for o in item.get('detectedObjects', [])]) or "Góc nghệ thuật hoa lá/tĩnh vật"
         analysis = item.get("analysis", {})
         tqi = analysis.get("tqi", 70)
+        rec_str = "⭐ ĐỀ XUẤT CHỌN" if item.get("isRecommended", True) else "⚠️ KHÔNG ĐỀ XUẤT"
 
         report_lines.extend([
-            f"### 📸 {idx + 1}. `{item['baseName']}` - {item['title']} (TQI: {tqi}/100)",
+            f"### 📸 {idx + 1}. `{item['baseName']}` - {item['title']} ({rec_str} - TQI: {tqi}/100)",
             f"- **Thể loại**: {item['category']}",
             f"- **Chủ thể phát hiện**: {objs_str}",
             f"- **Đánh giá Bố cục & DoF**: {item['composition']}",
             f"- **Ánh sáng & Màu sắc**: {item['lighting']}",
-            f"- **Lý do tuyển chọn**: {item['reason']}",
+            f"- **Phán quyết AI**: {item['reason']}",
             f"- **Cặp file lưu trữ**: `{item['baseName']}.CR2` + `{item['baseName']}.JPG`",
             ""
         ])
 
     report_lines.extend([
         "---",
-        "*Báo cáo được khởi tạo tự động bởi Antigravity AI Vision Agent (Giai đoạn 2 - Visual Critique Core)*",
+        "*Báo cáo được khởi tạo tự động bởi Antigravity AI Vision Agent (Giai đoạn 2)*",
         ""
     ])
 
@@ -230,6 +250,6 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
     return {
         "aiSelectDir": ai_select_dir,
         "reportPath": report_path,
-        "count": len(ai_selections),
+        "count": copied_count,
         "copiedCount": copied_count
     }

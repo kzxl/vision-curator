@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (1-Nút Phân Tích Duy Nhất & Cụm Xuất Ảnh Theo Tiêu Chí)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Trạng Thái Ban Đầu Chưa Phân Tích & Đề Xuất Chọn Tự Động)
 """
 
 import os
@@ -18,23 +18,11 @@ from src.gui.sidebar import SidebarFrame
 from src.gui.photo_list_view import PhotoListView
 from src.gui.preview_panel import PreviewPanel
 
-def check_photo_selection_status(base_name, folder_name="2026_08_02"):
-    root_dir = r"d:\Canon 5D2"
-    ai_select_jpg = os.path.join(root_dir, "AISelect", folder_name, "JPG", f"{base_name}.JPG")
-    image_selected_jpg = os.path.join(root_dir, "ImageSelected", "JPG", f"{base_name}.JPG")
-
-    if os.path.exists(ai_select_jpg):
-        return "🎨 AISelect"
-    elif os.path.exists(image_selected_jpg):
-        return "✅ ImageSelected"
-    else:
-        return "⏳ Chưa chọn"
-
 class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Unified Analysis & Flexible Export Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Smart Curation & Recommendations)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -45,7 +33,7 @@ class MainWindow(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        # 1. Sidebar Component (1-Nút Phân Tích & Cụm Xuất Ảnh Linh Hoạt)
+        # 1. Sidebar Component
         self.sidebar = SidebarFrame(
             self,
             on_browse_dir=self._on_browse_dir,
@@ -101,27 +89,26 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=choice)
 
     def _load_photos_list(self):
+        """Khởi tạo danh sách ảnh ban đầu - Trạng thái mặc định là '⏳ Chưa phân tích'"""
         target_dir = self.sidebar.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             return
 
-        folder_name = os.path.basename(target_dir.rstrip("/\\"))
         pairs = scan_photo_pairs(target_dir)
 
         self.photos_data = []
         for idx, pair in enumerate(pairs):
-            status = check_photo_selection_status(pair["baseName"], folder_name)
             self.photos_data.append({
                 "stt": idx + 1,
                 "baseName": pair["baseName"],
-                "status": status,
+                "status": "⏳ Chưa phân tích",
                 "pair": pair,
                 "analysis": None,
                 "category": "Tất cả"
             })
 
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
-        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
+        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục. Nhấp nút '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc.")
 
     def _on_photo_selected(self, base_name):
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
@@ -149,6 +136,9 @@ class MainWindow(ctk.CTk):
 
     def _async_analyze_selected(self, photo_record, jpg_path):
         photo_record["analysis"] = analyze_photo(jpg_path)
+        critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
+        if photo_record["status"] == "⏳ Chưa phân tích":
+            photo_record["status"] = "⭐ Đề xuất chọn" if critique.get("isRecommended", True) else "⚠️ Chưa đạt"
         self.after(0, lambda: self._update_photo_detail_text(photo_record, jpg_path))
 
     def _update_photo_detail_text(self, photo_record, jpg_path):
@@ -175,7 +165,7 @@ class MainWindow(ctk.CTk):
             f"🎨 TÔNG MÀU: {color.get('toneStatus', 'N/A')} | Sắc độ: {color.get('satStatus', 'N/A')}",
             f"📐 BỐ CỤC: {critique.get('composition')}",
             f"--------------------------------------------------",
-            f"📄 LÝ DO CHỌN: {critique.get('reason')}"
+            f"{critique.get('reason')}"
         ]
         self.preview_panel.render_details("\n".join(detail_lines))
 
@@ -246,6 +236,7 @@ class MainWindow(ctk.CTk):
             def real_time_progress(idx, total, path, res_pair):
                 critique_rt = generate_dynamic_visual_critique(path, res_pair)
                 res_pair["category"] = critique_rt.get("category", "Tất cả")
+                res_pair["isRecommended"] = critique_rt.get("isRecommended", True)
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
 
             analyzed = analyze_photos_batch_parallel(
@@ -255,16 +246,15 @@ class MainWindow(ctk.CTk):
                 folder_path=input_dir
             )
 
-            folder_name = os.path.basename(input_dir.rstrip("/\\"))
             for photo in self.photos_data:
                 matching_res = next((a for a in analyzed if a and a.get("fileName") == f"{photo['baseName']}.JPG"), None)
                 if matching_res:
                     photo["analysis"] = matching_res
                     critique = generate_dynamic_visual_critique(photo["pair"]["jpgPath"], matching_res)
                     photo["category"] = critique.get("category", "Tất cả")
-                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
+                    photo["status"] = "⭐ Đề xuất chọn" if critique.get("isRecommended", True) else "⚠️ Chưa đạt"
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ! Bạn có thể xuất ảnh theo bộ lọc."))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ! Bạn có thể chọn lọc xuất ảnh."))
 
         except Exception as e:
             err_msg = str(e)
@@ -304,9 +294,10 @@ class MainWindow(ctk.CTk):
                 export_mode=export_mode
             )
 
-            folder_name = os.path.basename(self.sidebar.dir_entry.get().strip().rstrip("/\\"))
             for photo in self.photos_data:
-                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
+                matching_selected = next((p for p in res.get("selectedPhotos", []) if p["baseName"] == photo["baseName"]), None)
+                if matching_selected:
+                    photo["status"] = "✅ Đã xuất"
 
             count = len(res.get("selectedPhotos", []))
             self._finish_worker(f"✅ Đã xuất {count} bức ảnh vào thư mục ImageSelected ({mode_text})!")
