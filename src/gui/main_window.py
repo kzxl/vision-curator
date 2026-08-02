@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Parallel Edition)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Parallel & Cached Edition)
 """
 
 import os
@@ -33,7 +33,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Parallel Speed Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Cached Edition)")
         self.geometry("1280 x 800")
         self.minsize(1080, 720)
 
@@ -68,7 +68,7 @@ class MainWindow(ctk.CTk):
         )
         self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        # 4. Preview Panel Component (Right Pane)
+        # 4. Preview Panel Component (Right Pane - Live Preview & RGB Histogram)
         self.preview_panel = PreviewPanel(self.main_container)
         self.preview_panel.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
 
@@ -176,7 +176,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⏳ Đang phân tích ĐA LUỒNG SONG SONG (8 Threads CPU)...")
+        self._set_ui_processing(True, "⏳ Đang phân tích ĐA LUỒNG SONG SONG & NẠP CACHE...")
         threading.Thread(target=self._worker_stage1, args=(target_dir,), daemon=True).start()
 
     def _worker_stage1(self, input_dir):
@@ -195,8 +195,13 @@ class MainWindow(ctk.CTk):
                 critique_rt = generate_dynamic_visual_critique(path, res_pair)
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
 
-            # Thực thi Đa Luồng Song Song (8 CPU Workers)
-            analyzed = analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=real_time_progress)
+            # Thực thi Đa Luồng Song Song (8 CPU Workers) & Nạp Cache (.cache_analysis.json)
+            analyzed = analyze_photos_batch_parallel(
+                pairs, 
+                max_workers=8, 
+                progress_callback=real_time_progress, 
+                folder_path=input_dir
+            )
 
             dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
             exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run)
@@ -208,7 +213,7 @@ class MainWindow(ctk.CTk):
                     photo["analysis"] = matching_res
                 photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1 Đa Luồng Song Song!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1 Đa Luồng Song Song & Cache!"))
 
         except Exception as e:
             err_msg = str(e)

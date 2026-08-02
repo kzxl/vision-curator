@@ -1,13 +1,37 @@
 """
 src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật ảnh đa tiêu chí chuyên sâu (Deep Technical Analysis Engine)
-Hỗ trợ Đa luồng song song (Multi-threading Parallel Processing with ThreadPoolExecutor)
+Hỗ trợ Đa luồng song song (ThreadPoolExecutor) & Caching bộ nhớ đệm (.cache_analysis.json)
 """
 
 import os
+import json
 import cv2
 import numpy as np
 import exifread
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+def get_cache_file_path(folder_path):
+    return os.path.join(folder_path, ".cache_analysis.json")
+
+def load_cached_analysis(folder_path):
+    """Nạp kết quả phân tích từ file cache .cache_analysis.json nếu có"""
+    cache_path = get_cache_file_path(folder_path)
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+def save_cached_analysis(folder_path, cache_data):
+    """Lưu kết quả phân tích vào file cache .cache_analysis.json"""
+    cache_path = get_cache_file_path(folder_path)
+    try:
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(cache_data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"⚠️ Không thể lưu cache: {e}")
 
 def get_exif_info(file_path):
     """Trích xuất thông số EXIF thực tế từ file CR2 hoặc JPG (ISO, Khẩu độ, Tốc độ, Tiêu cự)"""
@@ -361,25 +385,47 @@ def analyze_photo(file_path):
         "isQualityPass": stars >= 3
     }
 
-def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None):
+def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, folder_path=None):
     """
-    Tốc độ cực nhanh: Phân tích danh sách bộ ảnh bằng Đa Luồng Song Song (ThreadPoolExecutor)
-    Tăng tốc độ gấp 3x - 6x lần trên tất cả các nhân CPU.
+    Tốc độ cực nhanh: Phân tích danh sách bộ ảnh bằng Đa Luồng Song Song (ThreadPoolExecutor) & Caching (.cache_analysis.json)
     """
     total = len(pairs)
     results = [None] * total
 
-    def _worker(idx, pair):
-        res = analyze_photo(pair["jpgPath"])
-        res_pair = {**res, "pair": pair}
-        if progress_callback:
-            progress_callback(idx + 1, total, pair["jpgPath"], res_pair)
-        return idx, res_pair
+    # Kiểm tra Caching
+    cache_data = load_cached_analysis(folder_path) if folder_path else {}
+    pairs_to_process = []
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = [executor.submit(_worker, idx, pair) for idx, pair in enumerate(pairs)]
-        for future in as_completed(futures):
-            idx, res_pair = future.result()
-            results[idx] = res_pair
+    for idx, pair in enumerate(pairs):
+        base_name = pair["baseName"]
+        if base_name in cache_data:
+            cached_res = cache_data[base_name]
+            cached_res_pair = {**cached_res, "pair": pair}
+            results[idx] = cached_res_pair
+            if progress_callback:
+                progress_callback(idx + 1, total, pair["jpgPath"], cached_res_pair)
+        else:
+            pairs_to_process.append((idx, pair))
+
+    if pairs_to_process:
+        def _worker(idx, pair):
+            res = analyze_photo(pair["jpgPath"])
+            res_pair = {**res, "pair": pair}
+            if progress_callback:
+                progress_callback(idx + 1, total, pair["jpgPath"], res_pair)
+            return idx, res_pair
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(_worker, idx, pair) for idx, pair in pairs_to_process]
+            for future in as_completed(futures):
+                idx, res_pair = future.result()
+                results[idx] = res_pair
+                if folder_path:
+                    # Bỏ bớt trường 'pair' khi ghi cache json
+                    res_copy = {k: v for k, v in res_pair.items() if k != "pair"}
+                    cache_data[res_pair["pair"]["baseName"]] = res_copy
+
+        if folder_path:
+            save_cached_analysis(folder_path, cache_data)
 
     return results

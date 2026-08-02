@@ -1,0 +1,86 @@
+"""
+src/gui/histogram_widget.py - Widget hiển thị Biểu đồ Histogram 3 màu RGB (Lightroom Style)
+"""
+
+import cv2
+import numpy as np
+import tkinter as tk
+import customtkinter as ctk
+
+class HistogramWidget(ctk.CTkFrame):
+    def __init__(self, master, width=340, height=80):
+        super().__init__(master, corner_radius=6, fg_color="#121216")
+
+        self.width = width
+        self.height = height
+
+        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        self.label_title = ctk.CTkLabel(
+            self, 
+            text="📊 Biểu Đồ Exposure RGB (Shadows - Midtones - Highlights)", 
+            font=ctk.CTkFont(size=11, weight="bold"),
+            text_color="gray70"
+        )
+        self.label_title.grid(row=0, column=0, padx=10, pady=(5, 2), sticky="w")
+
+        self.canvas = tk.Canvas(
+            self, 
+            width=self.width, 
+            height=self.height, 
+            bg="#18181F", 
+            highlightthickness=0
+        )
+        self.canvas.grid(row=1, column=0, padx=10, pady=(0, 5), sticky="ew")
+
+    def draw_histogram(self, image_path):
+        """Vẽ đường cong Histogram RGB 3 màu Đỏ, Xanh lá, Xanh dương và Luminance chuẩn Lightroom"""
+        self.canvas.delete("all")
+
+        if not image_path:
+            return
+
+        img = cv2.imread(image_path)
+        if img is None:
+            return
+
+        h, w = img.shape[:2]
+        # Thu nhỏ nhẹ để tính histogram cực nhanh
+        if h > 600:
+            scale = 600.0 / h
+            img = cv2.resize(img, (int(w * scale), 600))
+
+        b, g, r = cv2.split(img)
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+        hist_b = cv2.calcHist([b], [0], None, [256], [0, 256])
+        hist_g = cv2.calcHist([g], [0], None, [256], [0, 256])
+        hist_r = cv2.calcHist([r], [0], None, [256], [0, 256])
+        hist_l = cv2.calcHist([gray], [0], None, [256], [0, 256])
+
+        # Chuẩn hóa về chiều cao canvas
+        max_val = max(np.max(hist_b), np.max(hist_g), np.max(hist_r), np.max(hist_l))
+        if max_val == 0:
+            return
+
+        c_w = float(self.width)
+        c_h = float(self.height)
+
+        # Vẽ dải phân chia 3 vùng (Shadows | Midtones | Highlights)
+        self.canvas.create_line(c_w * 0.33, 0, c_w * 0.33, c_h, fill="#2A2A36", dash=(2, 2))
+        self.canvas.create_line(c_w * 0.66, 0, c_w * 0.66, c_h, fill="#2A2A36", dash=(2, 2))
+
+        def get_points(hist_data):
+            pts = []
+            for i in range(256):
+                x = (float(i) / 255.0) * c_w
+                y = c_h - (float(hist_data[i][0]) / max_val) * (c_h - 4.0)
+                pts.extend([x, y])
+            return pts
+
+        # Vẽ đường cong Red, Green, Blue, và White Luminance
+        self.canvas.create_line(get_points(hist_b), fill="#3B82F6", width=1, smooth=True)
+        self.canvas.create_line(get_points(hist_g), fill="#10B981", width=1, smooth=True)
+        self.canvas.create_line(get_points(hist_r), fill="#EF4444", width=1, smooth=True)
+        self.canvas.create_line(get_points(hist_l), fill="#F3F4F6", width=1.5, smooth=True)
