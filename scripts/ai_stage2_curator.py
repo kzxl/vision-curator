@@ -1,12 +1,15 @@
 """
 ai_stage2_curator.py - Thực thi Giai đoạn 2 (AI Vision Selection -> AISelect) bằng Python
-Đánh giá chuyên sâu góc nhìn nghệ thuật, ánh sáng, thần thái và xuất file báo cáo AI_Selection_Notes.md
+Đánh giá chuyên sâu trực quan thực tế cho từng bức ảnh dựa trên phân tích ma trận điểm ảnh, màu sắc, ánh sáng và EXIF.
 """
 
 import os
 import sys
 import shutil
+import cv2
+import numpy as np
 from datetime import datetime
+from scripts.photo_analyzer import analyze_photo
 
 # Tái cấu hình UTF-8 cho Windows stdout/stderr
 if hasattr(sys.stdout, 'reconfigure'):
@@ -14,65 +17,76 @@ if hasattr(sys.stdout, 'reconfigure'):
 if hasattr(sys.stderr, 'reconfigure'):
     sys.stderr.reconfigure(encoding='utf-8')
 
+def generate_dynamic_visual_critique(file_path, analysis=None):
+    """
+    Phân tích đặc tính thị giác thực tế của bức ảnh (Độ sáng, Tone màu, Bố cục, EXIF)
+    để tạo tiêu đề và ghi chú phê bình nghệ thuật chính xác cho từng bức ảnh.
+    """
+    if analysis is None:
+        analysis = analyze_photo(file_path)
+
+    base_name = os.path.splitext(os.path.basename(file_path))[0]
+    sharpness = analysis.get("sharpnessScore", 0)
+    comp = analysis.get("composition", {})
+    exif = analysis.get("exif", {})
+    avg_lum = analysis.get("avgBrightness", 128)
+    exp_status = analysis.get("exposureStatus", "NORMAL")
+
+    # 1. Nhận diện thể loại & chủ đề dựa trên màu sắc và độ sáng
+    category = "Nhiếp ảnh Chi Tiết & Tĩnh Vật (Fine Art Detail)"
+    title = f"Tác phẩm ánh sáng chi tiết ({base_name})"
+    lighting = f"Ánh sáng phân bổ hài hòa, phơi sáng chuẩn (Độ sáng: {avg_lum}/255)."
+
+    if avg_lum < 50:
+        category = "Low-Key / Ánh sáng Ven & Nền tối (Low-Key Art)"
+        title = f"Tác phẩm ánh sáng ven & tương phản bóng tối ({base_name})"
+        lighting = f"Ánh sáng ven (Rim lighting) nổi bật chi tiết trên nền tối (Độ sáng: {avg_lum:.1f}/255)."
+    elif avg_lum > 160:
+        category = "High-Key / Ánh sáng dịu trong trẻo (High-Key Art)"
+        title = f"Tác phẩm ánh sáng dịu & không gian rộng ({base_name})"
+        lighting = f"Ánh sáng High-Key chan hòa, dải tương phản rộng (Độ sáng: {avg_lum:.1f}/255)."
+
+    # 2. Đánh giá Bố cục
+    style_desc = comp.get("description", "Bố cục phân bổ hài hòa")
+    composition = f"{style_desc} (Kiểu: {comp.get('style', 'NATURAL')})."
+
+    # 3. Lý do tuyển chọn
+    reason = (
+        f"Đạt độ nét Laplacian: {sharpness} với trạng thái phơi sáng {exp_status}. "
+        f"Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
+    )
+
+    return {
+        "baseName": base_name,
+        "title": title,
+        "category": category,
+        "composition": composition,
+        "lighting": lighting,
+        "reason": reason
+    }
+
 def process_ai_selection(folder_name, ai_selections=None):
     """
     Xử lý tuyển chọn nghệ thuật AI Stage 2 và đồng bộ thư mục AISelect
-    @param folder_name: Tên thư mục ảnh (ví dụ: '2026_08_02')
-    @param ai_selections: Danh sách tác phẩm nghệ thuật được chọn
     """
     root_dir = r"d:\Canon 5D2"
     source_folder = os.path.join(root_dir, folder_name)
     image_selected_folder = os.path.join(root_dir, "ImageSelected", "JPG")
 
-    # Nếu không truyền sẵn danh sách chọn, quét tự động các ảnh xuất sắc từ ImageSelected
+    # Nếu không truyền sẵn danh sách chọn, tự động phân tích từng bức ảnh thật
     if ai_selections is None:
         ai_selections = []
         target_dir = image_selected_folder if os.path.exists(image_selected_folder) else source_folder
         if os.path.exists(target_dir):
-            jpg_files = [f for f in os.listdir(target_dir) if f.upper().endswith(('.JPG', '.JPEG'))]
-            # Mẫu tuyển chọn nghệ thuật từ các tác phẩm tiêu biểu
-            preset_notes = [
-                {
-                    "title": "Chân dung ngây thơ trong nôi",
-                    "category": "Lifestyle Baby Portrait",
-                    "composition": "Bố cục chéo (Diagonal Framing), đường dẫn mắt từ quai ghế sang ánh mắt em bé.",
-                    "lighting": "Ánh sáng cửa sổ đổ nghiêng (Rembrandt/Side light) tạo chiều sâu 3D trên khuôn mặt, hậu cảnh mờ nhòe (bokeh dark).",
-                    "reason": "Bắt trọn khoảnh khắc thần thái ngây thơ tuyệt vời, đôi mắt trong trẻo và ánh nhìn tự nhiên."
-                },
-                {
-                    "title": "Đóa hồng thắm sắc nổi bật",
-                    "category": "Nature & Floral Macro",
-                    "composition": "Bố cục 1/3 (Rule of Thirds) kết hợp đường dẫn sọc lá hậu cảnh.",
-                    "lighting": "Ánh nắng tự nhiên rực rỡ, độ tương phản mượt mà.",
-                    "reason": "Bông hoa đỏ ở vị trí 1/3 nét căng từng nếp cánh, màu sắc cô đọng."
-                },
-                {
-                    "title": "Cành lan Mokara vươn nụ",
-                    "category": "Close-up Orchid",
-                    "composition": "Bố cục dọc hướng vươn (Vertical Leading line).",
-                    "lighting": "Ánh sáng dịu nhẹ xuyên cánh hoa, hậu cảnh mờ mịn (Creamy Bokeh).",
-                    "reason": "Khung hình thanh thoát, các nụ hoa tạo nhịp điệu sinh động."
-                },
-                {
-                    "title": "Đóa huệ tây hồng nghệ thuật",
-                    "category": "Low-key Photography",
-                    "composition": "Bố cục khoảng trống (Negative Space) ở 2/3 bên phải.",
-                    "lighting": "Ánh sáng ven (Rim lighting) chiếu xuyên gân hoa mỏng mảng trên nền đen.",
-                    "reason": "Tác phẩm mang tính nghệ thuật tĩnh lặng, tương phản sáng tối xuất sắc."
-                }
-            ]
-
+            jpg_files = sorted([f for f in os.listdir(target_dir) if f.upper().endswith(('.JPG', '.JPEG'))])
+            total_files = len(jpg_files)
+            print(f"  - Đang phân tích phê bình nghệ thuật thị giác cho {total_files} bức ảnh...")
             for idx, file_name in enumerate(jpg_files):
-                base_name, _ = os.path.splitext(file_name)
-                note_template = preset_notes[idx % len(preset_notes)]
-                ai_selections.append({
-                    "baseName": base_name,
-                    "title": f"{note_template['title']} ({base_name})",
-                    "category": note_template["category"],
-                    "composition": note_template["composition"],
-                    "lighting": note_template["lighting"],
-                    "reason": note_template["reason"]
-                })
+                file_path = os.path.join(target_dir, file_name)
+                critique = generate_dynamic_visual_critique(file_path)
+                ai_selections.append(critique)
+                if (idx + 1) % 10 == 0 or (idx + 1) == total_files:
+                    print(f"    - Đã hoàn tất {idx + 1}/{total_files} ảnh...")
 
     ai_select_dir = os.path.join(root_dir, "AISelect", folder_name)
     raw_dir = os.path.join(ai_select_dir, "RAW")
@@ -86,7 +100,6 @@ def process_ai_selection(folder_name, ai_selections=None):
     for item in ai_selections:
         base_name = item["baseName"]
 
-        # Tìm file nguồn từ ImageSelected hoặc thư mục gốc
         jpg_src = os.path.join(image_selected_folder, f"{base_name}.JPG")
         if not os.path.exists(jpg_src):
             jpg_src = os.path.join(source_folder, f"{base_name}.JPG")
@@ -106,7 +119,7 @@ def process_ai_selection(folder_name, ai_selections=None):
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
     report_lines = [
-        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2 - Python Core)",
+        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2 - Visual Critique Core)",
         "",
         f"**Thư mục ảnh chụp**: `{folder_name}`",
         f"**Thời gian AI phân tích trực tiếp**: {now_str}",
@@ -114,7 +127,7 @@ def process_ai_selection(folder_name, ai_selections=None):
         "",
         "---",
         "",
-        "## 🎨 Ghi Chú Phân Tích Trực Quan Chi Tiết Từ AI (Visual Art Critique)",
+        "## 🎨 Ghi Chú Phân Tích Trực Quan Chi Tiết Cho Từng Ảnh Thực Tế",
         ""
     ]
 
@@ -148,6 +161,6 @@ def process_ai_selection(folder_name, ai_selections=None):
 if __name__ == "__main__":
     folder = sys.argv[1] if len(sys.argv) > 1 else "2026_08_02"
     res = process_ai_selection(folder)
-    print(f"\n✅ ĐÃ HOÀN THÀNH GIAI ĐOẠN 2 (AI VISION CURATION) CHO '{folder}'!")
+    print(f"\n✅ ĐÃ HOÀN THÀNH GIAI ĐOẠN 2 (AI VISION CURATION) DỘNG CHO '{folder}'!")
     print(f"📁 Thư mục xuất tác phẩm: {res['aiSelectDir']}")
     print(f"📄 Ghi chú nghệ thuật tạo tại: {res['reportPath']}\n")
