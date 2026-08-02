@@ -35,5 +35,5 @@ Trong mỗi cụm ảnh trùng lặp (Cluster):
 ---
 
 ## 3. Lệnh gợi ý khi kích hoạt Skill
-- Gom nhóm và tìm ảnh trùng lặp:
-  `node scripts/photo_deduplicator.js --dir <path>`
+- Gom nhóm và tìm ảnh trùng lặp dHash bằng Python:
+  `py scripts/run_pipeline.py --dir <path>`

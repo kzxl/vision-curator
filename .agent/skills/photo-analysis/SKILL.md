@@ -42,5 +42,5 @@ Skill này hướng dẫn Agent và hệ thống phân tích đánh giá chất 
 ---
 
 ## 3. Lệnh gợi ý khi kích hoạt Skill
-- Quét và phân tích nhanh danh sách ảnh trong thư mục:
-  `node scripts/photo_analyzer.js --dir <path>`
+- Quét và phân tích nhanh danh sách ảnh bằng Python OpenCV:
+  `py scripts/run_pipeline.py --dir <path>`

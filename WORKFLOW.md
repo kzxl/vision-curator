@@ -22,7 +22,7 @@ flowchart TD
 - **Mục tiêu**: Loại bỏ 80% rác kỹ thuật (ảnh mờ out-focus, ảnh rung máy, ảnh trùng lặp burst shots, ảnh cháy/tối).
 - **Lệnh thực thi**:
   ```bash
-  node scripts/run_pipeline.js --dir "d:\Canon 5D2\<TênThưMục>"
+  py scripts/run_pipeline.py --dir "d:\Canon 5D2\<TênThưMục>"
   ```
 - **Kết quả Stage 1**: Các ảnh đạt chuẩn kỹ thuật được đưa vào thư mục **`ImageSelected/`**.
 

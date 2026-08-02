@@ -8,4 +8,5 @@
 node_modules/
 output/
 *_Curated/
-.DS_Store
+__pycache__/
+*.pyc
