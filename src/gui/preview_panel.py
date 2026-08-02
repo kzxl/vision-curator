@@ -1,5 +1,5 @@
 """
-src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview), Histogram RGB, Đánh giá Đa Tiêu Chí Realtime & Nút Xóa Ảnh An Toàn
+src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview Bự), Histogram RGB, Đánh giá Đa Tiêu Chí Realtime & Nút Xóa Ảnh An Toàn
 """
 
 import os
@@ -42,8 +42,8 @@ class PreviewPanel(ctk.CTkFrame):
         )
         self.delete_btn.grid(row=0, column=1, sticky="e")
 
-        # 1. Khung hiển thị hình ảnh
-        self.image_container = ctk.CTkFrame(self, fg_color="#121216", height=230)
+        # 1. Khung hiển thị hình ảnh phóng to BỰ (Height 320px)
+        self.image_container = ctk.CTkFrame(self, fg_color="#121216", height=320)
         self.image_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=2)
         self.image_container.grid_rowconfigure(0, weight=1)
         self.image_container.grid_columnconfigure(0, weight=1)
@@ -56,7 +56,7 @@ class PreviewPanel(ctk.CTkFrame):
         self.preview_label.grid(row=0, column=0, padx=10, pady=5)
 
         # 2. Histogram RGB Canvas Widget (Lightroom Style)
-        self.histogram_widget = HistogramWidget(self, width=340, height=70)
+        self.histogram_widget = HistogramWidget(self, width=420, height=75)
         self.histogram_widget.grid(row=2, column=0, sticky="ew", padx=10, pady=4)
 
         # 3. Khung Text chứa thông số chi tiết & YOLOv8
@@ -71,7 +71,7 @@ class PreviewPanel(ctk.CTkFrame):
             self.on_delete_photo(self.current_base_name)
 
     def render_image(self, image_path, base_name=None):
-        """Tải ảnh, vẽ Histogram RGB và hiển thị Thumbnail"""
+        """Tải ảnh phóng to bự (480x310), vẽ Histogram RGB và hiển thị Thumbnail"""
         if base_name:
             self.current_base_name = base_name
 
@@ -81,7 +81,7 @@ class PreviewPanel(ctk.CTkFrame):
 
         try:
             pil_img = Image.open(image_path)
-            pil_img.thumbnail((360, 220))
+            pil_img.thumbnail((480, 310))
             
             ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
             self.preview_label.configure(image=ctk_img, text="")

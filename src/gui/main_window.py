@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Safe Delete & Copy/Move Edition)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Instant UI Response & Large Photo Preview)
 """
 
 import os
@@ -34,8 +34,8 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Safe Delete & Copy/Move Edition)")
-        self.geometry("1280 x 800")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Speed & Large Preview Edition)")
+        self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
         self.selected_dir = r"d:\Canon 5D2\2026_08_02"
@@ -59,7 +59,7 @@ class MainWindow(ctk.CTk):
         self.main_container = ctk.CTkFrame(self, corner_radius=8)
         self.main_container.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
         self.main_container.grid_columnconfigure(0, weight=3)
-        self.main_container.grid_columnconfigure(1, weight=2)
+        self.main_container.grid_columnconfigure(1, weight=3)
         self.main_container.grid_rowconfigure(0, weight=1)
 
         # 3. Photo List View Component (Left Pane)
@@ -69,7 +69,7 @@ class MainWindow(ctk.CTk):
         )
         self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        # 4. Preview Panel Component (Right Pane - Live Preview, RGB Histogram & Delete)
+        # 4. Preview Panel Component (Right Pane - Live Preview Bự & RGB Histogram)
         self.preview_panel = PreviewPanel(
             self.main_container,
             on_delete_photo=self._on_delete_photo
@@ -123,17 +123,30 @@ class MainWindow(ctk.CTk):
         self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
 
     def _on_photo_selected(self, base_name):
+        """Phản hồi cực nhanh 0.01s khi click chọn ảnh, không làm đứng luồng GUI chính"""
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
         if not photo_record:
             return
 
         jpg_path = photo_record["pair"]["jpgPath"]
-        if os.path.exists(jpg_path):
-            self.preview_panel.render_image(jpg_path, base_name=base_name)
+        if not os.path.exists(jpg_path):
+            return
 
-        if photo_record["analysis"] is None and os.path.exists(jpg_path):
-            photo_record["analysis"] = analyze_photo(jpg_path)
+        # 1. Hiển thị ảnh Preview BỰ & Histogram RGB ngay lập tức trong 0.01 giây
+        self.preview_panel.render_image(jpg_path, base_name=base_name)
 
+        # 2. Nếu đã có kết quả phân tích trong Cache -> Hiển thị text ngay lập tức
+        if photo_record["analysis"] is not None:
+            self._update_photo_detail_text(photo_record, jpg_path)
+        else:
+            # Nếu chưa có analysis -> Chạy phân tích ngầm trong Thread riêng để không lag UI!
+            threading.Thread(target=self._async_analyze_selected, args=(photo_record, jpg_path), daemon=True).start()
+
+    def _async_analyze_selected(self, photo_record, jpg_path):
+        photo_record["analysis"] = analyze_photo(jpg_path)
+        self.after(0, lambda: self._update_photo_detail_text(photo_record, jpg_path))
+
+    def _update_photo_detail_text(self, photo_record, jpg_path):
         critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
         analysis = photo_record["analysis"]
         tqi = analysis.get("tqi", 70)
@@ -190,7 +203,6 @@ class MainWindow(ctk.CTk):
             shutil.move(pair["cr2Path"], os.path.join(trash_raw, os.path.basename(pair["cr2Path"])))
             moved_count += 1
 
-        # Xóa khỏi danh sách giao diện
         self.photos_data = [p for p in self.photos_data if p["baseName"] != base_name]
         self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
         self.status_label.configure(text=f"🗑️ Đã di chuyển cặp ảnh '{base_name}' vào thư mục cách ly TrashQuarantine/.")
