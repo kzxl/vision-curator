@@ -50,6 +50,19 @@ def load_folder_db(folder_path):
 
     return {"folderInfo": {}, "records": {}}
 
+class NumpyEncoder(json.JSONEncoder):
+    """Bộ mã hóa JSON tùy chỉnh chuyển đổi các kiểu dữ liệu NumPy (float32, float64, int64, ndarray) về kiểu chuẩn Python"""
+    def default(self, obj):
+        if isinstance(obj, (np.integer, np.int64, np.int32, np.int16, np.int8)):
+            return int(obj)
+        elif isinstance(obj, (np.floating, np.float64, np.float32, np.float16)):
+            return float(obj)
+        elif isinstance(obj, np.ndarray):
+            return obj.tolist()
+        elif isinstance(obj, np.bool_):
+            return bool(obj)
+        return super(NumpyEncoder, self).default(obj)
+
 def save_folder_db(folder_path, db_data):
     db_path = get_folder_db_path(folder_path)
     try:
@@ -58,7 +71,7 @@ def save_folder_db(folder_path, db_data):
             "totalRecords": len(db_data.get("records", {}))
         }
         with open(db_path, "w", encoding="utf-8") as f:
-            json.dump(db_data, f, ensure_ascii=False, indent=2)
+            json.dump(db_data, f, ensure_ascii=False, indent=2, cls=NumpyEncoder)
     except Exception as e:
         print(f"⚠️ Không thể lưu DB nội bộ cho folder: {e}")
 
