@@ -1,11 +1,86 @@
 """
-photo_analyzer.py - Phân tích chất lượng kỹ thuật ảnh thực tế (Độ nét Laplacian, Phơi sáng & Bố cục 3x3)
-Sử dụng OpenCV và NumPy để giải mã điểm ảnh thật.
+photo_analyzer.py - Phân tích chất lượng kỹ thuật ảnh thực tế (Độ nét Laplacian, Nét điểm nhấn Focal Points, Phơi sáng, Bố cục 3x3 & EXIF RAW)
+Sử dụng OpenCV, NumPy và ExifRead để giải mã điểm ảnh và trích xuất metadata nhiếp ảnh Canon 5D Mark II.
 """
 
 import os
 import cv2
 import numpy as np
+import exifread
+
+def get_exif_info(file_path):
+    """
+    Trích xuất thông số EXIF thực tế từ file CR2 hoặc JPG (ISO, Khẩu độ, Tốc độ, Tiêu cự)
+    """
+    exif_data = {
+        "camera": "Canon EOS 5D Mark II",
+        "iso": "N/A",
+        "aperture": "N/A",
+        "shutterSpeed": "N/A",
+        "focalLength": "N/A"
+    }
+
+    try:
+        with open(file_path, 'rb') as f:
+            tags = exifread.process_file(f, details=False, stop_tag='EXIF FocalLength')
+
+            if 'Image Model' in tags:
+                exif_data["camera"] = str(tags['Image Model'])
+
+            if 'EXIF ISOSpeedRatings' in tags:
+                exif_data["iso"] = str(tags['EXIF ISOSpeedRatings'])
+
+            if 'EXIF FNumber' in tags:
+                f_num = tags['EXIF FNumber'].values[0]
+                exif_data["aperture"] = f"f/{float(f_num.num) / float(f_num.den):.1f}" if f_num.den != 0 else str(f_num)
+
+            if 'EXIF ExposureTime' in tags:
+                exp = tags['EXIF ExposureTime'].values[0]
+                exif_data["shutterSpeed"] = f"{exp.num}/{exp.den}s" if exp.num != 1 else f"1/{exp.den}s"
+
+            if 'EXIF FocalLength' in tags:
+                fl = tags['EXIF FocalLength'].values[0]
+                focal_val = float(fl.num) / float(fl.den) if fl.den != 0 else float(fl)
+                exif_data["focalLength"] = f"{int(focal_val)}mm"
+
+    except Exception:
+        pass
+
+    return exif_data
+
+def detect_subject_focal_sharpness(gray_img):
+    """
+    Phát hiện các điểm nhấn lấy nét quan trọng (Focal Feature Points - Shi Tomasi Corners / High Contrast Subject Points)
+    Đo độ nét tại chính các vùng tập trung chi tiết của chủ thể.
+    """
+    if gray_img is None or gray_img.size == 0:
+        return {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0.0}
+
+    height, width = gray_img.shape
+    # Tìm 25 điểm góc chi tiết cao nhất (Shi-Tomasi corner detection)
+    corners = cv2.goodFeaturesToTrack(gray_img, maxCorners=25, qualityLevel=0.05, minDistance=30)
+
+    if corners is None or len(corners) == 0:
+        return {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0.0}
+
+    crop_vars = []
+    patch_size = 40
+
+    for pt in corners:
+        x, y = int(pt[0][0]), int(pt[0][1])
+        y1, y2 = max(0, y - patch_size), min(height, y + patch_size)
+        x1, x2 = max(0, x - patch_size), min(width, x + patch_size)
+        patch = gray_img[y1:y2, x1:x2]
+        if patch.size > 100:
+            crop_vars.append(cv2.Laplacian(patch, cv2.CV_64F).var())
+
+    avg_focal_sharpness = float(np.mean(crop_vars)) if crop_vars else 0.0
+
+    return {
+        "hasSubjectPoints": True,
+        "pointCount": len(corners),
+        "focalSharpness": round(avg_focal_sharpness, 1)
+    }
 
 def analyze_composition(gray_img):
     """
@@ -57,7 +132,11 @@ def analyze_composition(gray_img):
 
 def analyze_photo(file_path):
     """
-    Phân tích chi tiết chất lượng ảnh JPG (Độ nét Laplacian, Phơi sáng, Dải động, Bố cục)
+    Phân tích chi tiết chuyên sâu chất lượng ảnh JPG/CR2:
+    - Độ nét Laplacian toàn bộ ảnh & độ nét vùng điểm nhấn Focal Points của chủ thể
+    - Phơi sáng, Dải tương phản (Dynamic Range)
+    - Bố cục 3x3
+    - Thông số nhiếp ảnh EXIF thực tế (ISO, Khẩu độ, Tốc độ, Tiêu cự)
     """
     file_name = os.path.basename(file_path)
     file_size = os.path.getsize(file_path)
@@ -76,17 +155,22 @@ def analyze_photo(file_path):
             "stars": 1,
             "isQualityPass": False,
             "overallScore": 0,
+            "focalAnalysis": {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0},
+            "exif": {"camera": "Canon EOS 5D Mark II", "iso": "N/A", "aperture": "N/A", "shutterSpeed": "N/A", "focalLength": "N/A"},
             "composition": {"style": "UNKNOWN", "description": "Không thể đọc file ảnh", "compositionScore": 0}
         }
 
     # Chuyển sang ảnh xám (Grayscale)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    # 1. Tính độ nét dùng Laplacian Variance
+    # 1. Tính độ nét dùng Laplacian Variance toàn bức ảnh
     laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
     sharpness_score = round(laplacian_var, 1)
 
-    # 2. Phân tích độ sáng & phơi sáng
+    # 2. Phân tích độ nét điểm nhấn lấy nét (Focal Points)
+    focal_analysis = detect_subject_focal_sharpness(gray)
+
+    # 3. Phân tích độ sáng & phơi sáng
     avg_brightness = float(np.mean(gray))
     std_dev = float(np.std(gray))
 
@@ -101,17 +185,23 @@ def analyze_photo(file_path):
     elif avg_brightness > 200:
         exposure_status = "OVEREXPOSED"
 
+    # Kết hợp độ nét tổng thể và độ nét điểm nhấn
+    effective_sharpness = max(sharpness_score, focal_analysis["focalSharpness"])
+
     sharpness_status = "SHARP"
-    if sharpness_score < 50:
+    if effective_sharpness < 50:
         sharpness_status = "BLURRY"
-    elif sharpness_score < 150:
+    elif effective_sharpness < 150:
         sharpness_status = "MODERATE"
 
-    # 3. Phân tích Bố cục 3x3
+    # 4. Phân tích Bố cục 3x3
     composition = analyze_composition(gray)
 
-    # 4. Tính điểm tổng hợp (Overall Score)
-    normalized_sharpness = min(200.0, sharpness_score)
+    # 5. Trích xuất thông số EXIF thực tế từ file ảnh
+    exif_info = get_exif_info(file_path)
+
+    # 6. Tính điểm tổng hợp (Overall Score)
+    normalized_sharpness = min(200.0, effective_sharpness)
     overall_score = round(normalized_sharpness * 0.6 + composition["compositionScore"] * 0.4, 1)
 
     # Đánh giá Sao
@@ -130,9 +220,12 @@ def analyze_photo(file_path):
         "avgBrightness": round(avg_brightness, 1),
         "stdDev": round(std_dev, 1),
         "sharpnessScore": sharpness_score,
+        "effectiveSharpness": round(effective_sharpness, 1),
         "dynamicRange": dynamic_range,
         "exposureStatus": exposure_status,
         "sharpnessStatus": sharpness_status,
+        "focalAnalysis": focal_analysis,
+        "exif": exif_info,
         "composition": composition,
         "overallScore": overall_score,
         "stars": stars,

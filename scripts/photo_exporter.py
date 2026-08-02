@@ -1,5 +1,5 @@
 """
-photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Báo cáo Bố Cục sang Python.
+photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Báo cáo Bố Cục + EXIF Nhiếp Ảnh.
 """
 
 import os
@@ -84,7 +84,7 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
     report_lines = [
-        "# Báo Cáo Phân Tích Bố Cục & Chọn Ảnh (ImageSelected - Python Core)",
+        "# Báo Cáo Phân Tích Kỹ Thuật Chuyên Sâu & Chọn Ảnh (ImageSelected)",
         "",
         f"**Thời gian phân tích**: {now_str}",
         f"**Tổng số ảnh được chọn lọc**: {len(selected_photos)} bức ảnh",
@@ -92,18 +92,20 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
         "",
         "---",
         "",
-        "## 1. Danh Sách Ảnh Được Chọn & Phân Tích Bố Cục Chi Tiết",
+        "## 1. Danh Sách Ảnh Được Chọn & Thông Số Nhiếp Ảnh EXIF Chi Tiết",
         "",
-        "| STT | Tên Tập Tin | Điểm Nét Laplacian | Đánh Giá Bố Cục (Composition) | Đánh Giá Sao | Trạng Thái Phơi Sáng |",
+        "| STT | Tên Tập Tin | Điểm Nét (Nét Điểm Nhấn) | Đánh Giá Bố Cục | Thông Số EXIF (Khẩu / Tốc / ISO) | Đánh Giá |",
         "|:---:|:---|:---:|:---|:---:|:---:|"
     ]
 
     for idx, p in enumerate(selected_photos):
         comp_desc = p.get("composition", {}).get("description", "Bố cục tự nhiên")
         stars_str = "★" * p.get("stars", 3)
-        exp_status = "Đạt chuẩn" if p.get("exposureStatus") == "NORMAL" else p.get("exposureStatus")
+        exif = p.get("exif", {})
+        exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
+        eff_sharp = p.get('effectiveSharpness', p.get('sharpnessScore'))
         report_lines.append(
-            f"| {idx + 1} | `{p['fileName']}` | **{p['sharpnessScore']}** | {comp_desc} | {stars_str} | {exp_status} |"
+            f"| {idx + 1} | `{p['fileName']}` | **{p['sharpnessScore']}** (Focal: {eff_sharp}) | {comp_desc} | {exif_str} | {stars_str} |"
         )
 
     report_lines.extend([
@@ -117,12 +119,14 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
     for idx, p in enumerate(selected_photos):
         comp = p.get("composition", {})
         pair_info = p.get("pair", {})
+        exif = p.get("exif", {})
+        focal = p.get("focalAnalysis", {})
         report_lines.extend([
             f"### 📸 {idx + 1}. {p['fileName']} ({'★' * p.get('stars', 3)})",
-            f"- **Độ sắc nét (Laplacian Variance)**: {p['sharpnessScore']} (Mức: {p.get('sharpnessStatus')})",
+            f"- **Độ sắc nét Laplacian**: {p['sharpnessScore']} (Nét vùng lấy nét Focal Points: {focal.get('focalSharpness', 'N/A')})",
+            f"- **Thông số nhiếp ảnh Canon**: {exif.get('camera')} | {exif.get('focalLength')} | Khẩu độ: {exif.get('aperture')} | Tốc độ: {exif.get('shutterSpeed')} | ISO: {exif.get('iso')}",
             f"- **Kiểu bố cục**: {comp.get('style', 'N/A')}",
             f"- **Đánh giá bố cục**: {comp.get('description', 'Phân bổ hài hòa')}",
-            f"- **Độ cân bằng đối xứng (Symmetry Diff)**: {comp.get('symmetryDiff', 'N/A')}",
             f"- **Độ sáng trung bình**: {p['avgBrightness']} / 255 ({p.get('exposureStatus')})",
             f"- **Dải tương phản (Dynamic Range)**: {p.get('dynamicRange', 'N/A')}",
             f"- **File đính kèm**: Cặp ảnh `{pair_info.get('baseName', '')}.CR2` + `{pair_info.get('baseName', '')}.JPG`",
