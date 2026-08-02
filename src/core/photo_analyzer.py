@@ -1,5 +1,5 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & 3 Module Mini-AI Chuyên Sâu + Logic Bố Cục Cấu Trúc
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & Quản lý Cơ sở Dữ liệu Nội bộ Thư mục (.curation_db.json)
 """
 
 import os
@@ -7,6 +7,7 @@ import json
 import cv2
 import numpy as np
 import exifread
+from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 FACE_CASCADE = None
@@ -18,26 +19,60 @@ try:
 except Exception:
     pass
 
-def get_cache_file_path(folder_path):
-    return os.path.join(folder_path, ".cache_analysis.json")
+DB_FILE_NAME = ".curation_db.json"
+
+def get_folder_db_path(folder_path):
+    return os.path.join(folder_path, DB_FILE_NAME)
+
+def load_folder_db(folder_path):
+    """
+    Nạp Cơ sở Dữ liệu Nội bộ (.curation_db.json) của thư mục
+    Trả về dict dạng: {"folderInfo": {...}, "records": {base_name: analysis_dict}}
+    """
+    db_path = get_folder_db_path(folder_path)
+    old_cache_path = os.path.join(folder_path, ".cache_analysis.json")
+
+    target_path = db_path if os.path.exists(db_path) else (old_cache_path if os.path.exists(old_cache_path) else None)
+
+    if target_path and os.path.exists(target_path):
+        try:
+            with open(target_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if "records" in data:
+                    return data
+                else:
+                    return {
+                        "folderInfo": {"lastUpdated": datetime.now().strftime("%Y-%m-%d %H:%M:%S")},
+                        "records": data
+                    }
+        except Exception:
+            return {"folderInfo": {}, "records": {}}
+
+    return {"folderInfo": {}, "records": {}}
+
+def save_folder_db(folder_path, db_data):
+    """
+    Lưu Cơ sở Dữ liệu Nội bộ (.curation_db.json) cho thư mục
+    """
+    db_path = get_folder_db_path(folder_path)
+    try:
+        db_data["folderInfo"] = {
+            "lastUpdated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "totalRecords": len(db_data.get("records", {}))
+        }
+        with open(db_path, "w", encoding="utf-8") as f:
+            json.dump(db_data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"⚠️ Không thể lưu DB nội bộ cho folder: {e}")
 
 def load_cached_analysis(folder_path):
-    cache_path = get_cache_file_path(folder_path)
-    if os.path.exists(cache_path):
-        try:
-            with open(cache_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {}
-    return {}
+    db = load_folder_db(folder_path)
+    return db.get("records", {})
 
-def save_cached_analysis(folder_path, cache_data):
-    cache_path = get_cache_file_path(folder_path)
-    try:
-        with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(cache_data, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print(f"⚠️ Không thể lưu cache: {e}")
+def save_cached_analysis(folder_path, records_data):
+    db = load_folder_db(folder_path)
+    db["records"] = records_data
+    save_folder_db(folder_path, db)
 
 def get_exif_info(file_path):
     exif_data = {
@@ -105,7 +140,6 @@ def detect_subject_focal_sharpness(gray_img):
         "focalSharpness": round(avg_focal_sharpness, 1)
     }
 
-# ---------------- MODULE 1: MINI-AI PHÁT HIỆN CHÂN DỤNG & MẮT ----------------
 def detect_face_and_eye_quality(gray_img):
     if gray_img is None or FACE_CASCADE is None or FACE_CASCADE.empty():
         return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không có dữ liệu khuôn mặt"}
@@ -157,7 +191,6 @@ def detect_face_and_eye_quality(gray_img):
     except Exception:
         return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không phát hiện khuôn mặt"}
 
-# ---------------- MODULE 2: THUẬT TOÁN BẢNG MÀU THẨM MỸ & COLOR HARMONY ----------------
 def analyze_color_harmony_palette(img):
     if img is None:
         return {"dominantHex": ["#808080"], "colorHarmonyScore": 75, "style": "NATURAL"}
@@ -203,7 +236,6 @@ def analyze_color_harmony_palette(img):
     except Exception:
         return {"dominantHex": ["#808080"], "colorHarmonyScore": 75, "style": "NATURAL"}
 
-# ---------------- MODULE 3: ĐƯỜNG CHÂN TRỜI NGHIÊNG & ÁNH SÁNG GIỜ VÀNG ----------------
 def analyze_horizon_and_lighting_style(gray_img, img):
     if gray_img is None:
         return {"horizonTilt": 0.0, "isStraight": True, "lightingStyle": "NATURAL"}
@@ -387,9 +419,7 @@ def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info,
 
     return max(0, min(100, int(round(tqi))))
 
-# ---------------- THUẬT TOÁN PHÂN TÍCH BỐ CỤC CẤU TRÚC 3X3 HỆ THỐNG NÂNG CẤP ----------------
 def analyze_composition(gray_img):
-    """Phân tích bố cục chính xác dựa trên mật độ đường nét Canny & phân bổ trọng tâm 3x3 Grid"""
     if gray_img is None or gray_img.size == 0:
         return {"style": "UNKNOWN", "description": "Không có dữ liệu ảnh", "compositionScore": 70}
 
@@ -548,13 +578,14 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
     total = len(pairs)
     results = [None] * total
 
-    cache_data = load_cached_analysis(folder_path) if folder_path else {}
+    db_data = load_folder_db(folder_path) if folder_path else {"records": {}}
+    records_cache = db_data.get("records", {})
     pairs_to_process = []
 
     for idx, pair in enumerate(pairs):
         base_name = pair["baseName"]
-        if base_name in cache_data:
-            cached_res = cache_data[base_name]
+        if base_name in records_cache:
+            cached_res = records_cache[base_name]
             cached_res_pair = {**cached_res, "pair": pair}
             results[idx] = cached_res_pair
             if progress_callback:
@@ -577,9 +608,9 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
                 results[idx] = res_pair
                 if folder_path:
                     res_copy = {k: v for k, v in res_pair.items() if k != "pair"}
-                    cache_data[res_pair["pair"]["baseName"]] = res_copy
+                    records_cache[res_pair["pair"]["baseName"]] = res_copy
 
         if folder_path:
-            save_cached_analysis(folder_path, cache_data)
+            save_folder_db(folder_path, {"records": records_cache})
 
     return results

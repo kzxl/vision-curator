@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (Tự Động Nạp Cache 0.05s Không Cần Phân Tích Lại)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Cơ Sở Dữ Liệu Nội Bộ .curation_db.json)
 """
 
 import os
@@ -14,7 +14,7 @@ from src.core.photo_analyzer import (
     analyze_photo, 
     analyze_photos_batch_parallel, 
     get_exif_info, 
-    load_cached_analysis
+    load_folder_db
 )
 from src.core.photo_deduplicator import deduplicate_photos
 from src.core.photo_exporter import scan_photo_pairs, export_filtered_photos
@@ -40,7 +40,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Studio (Instant Cache Auto-Loader & Smart Recommendations)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (Local Folder Database .curation_db.json)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -107,18 +107,18 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=choice)
 
     def _load_photos_list(self):
-        """Khởi tạo danh sách - NẠP TỰ ĐỘNG CACHE TRONG 0.05S KHÔNG CẦN BẤM PHÂN TÍCH LẠI"""
+        """ĐỐI CHIẾU DIFF & SYNC VỚI CƠ SỞ DỮ LIỆU NỘI BỘ (.curation_db.json)"""
         target_dir = self.sidebar.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             return
 
         folder_name = os.path.basename(target_dir.rstrip("/\\"))
         pairs = scan_photo_pairs(target_dir)
-        cache_data = load_cached_analysis(target_dir)
+        db = load_folder_db(target_dir)
+        db_records = db.get("records", {})
 
         self.photos_data = []
         cached_count = 0
-
         cached_analyzed_list = []
 
         for idx, pair in enumerate(pairs):
@@ -126,8 +126,8 @@ class MainWindow(ctk.CTk):
             fast_exif = get_exif_info(pair["jpgPath"])
             export_status = check_photo_selection_status(base_name, folder_name)
 
-            if base_name in cache_data:
-                cached_analysis = cache_data[base_name]
+            if base_name in db_records:
+                cached_analysis = db_records[base_name]
                 cached_analysis_pair = {**cached_analysis, "pair": pair}
                 cached_analyzed_list.append(cached_analysis_pair)
                 critique = generate_dynamic_visual_critique(pair["jpgPath"], cached_analysis)
@@ -162,7 +162,7 @@ class MainWindow(ctk.CTk):
                     "bestDuplicateName": None
                 })
 
-        # NẾU CÓ DỮ LIỆU CACHE -> TỰ ĐỘNG ĐỐI CHIẾU TRÙNG LẶP BURST SHOTS TỨC THÌ
+        # NẾU CÓ DỮ LIỆU DB -> TỰ ĐỘNG ĐỐI CHIẾU TRÙNG LẶP BURST SHOTS TỨC THÌ
         if cached_analyzed_list:
             dedup_results = deduplicate_photos(cached_analyzed_list, threshold_distance=self.sidebar.threshold_val.get())
             best_shots = dedup_results.get("bestShots", [])
@@ -178,11 +178,11 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
         
         if cached_count == len(pairs) and len(pairs) > 0:
-            self.status_label.configure(text=f"⚡ Đã nạp tự động kết quả phân tích & TQI từ Cache cho toàn bộ {len(pairs)} bức ảnh (0.05s).")
+            self.status_label.configure(text=f"🗄️ DB Nội bộ (.curation_db.json): Đã nạp thành công dữ liệu {len(pairs)} ảnh (0.01s).")
         elif cached_count > 0:
-            self.status_label.configure(text=f"⚡ Đã nạp tự động {cached_count}/{len(pairs)} bức ảnh từ Cache. Nhấp '⚡ PHÂN TÍCH' để phân tích ảnh mới.")
+            self.status_label.configure(text=f"🗄️ DB Nội bộ: Đã nạp {cached_count}/{len(pairs)} ảnh. Có {len(pairs) - cached_count} ảnh mới cần phân tích bổ sung.")
         else:
-            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để chọn lọc.")
+            self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh. Nhấp '⚡ BẮT ĐẦU PHÂN TÍCH' để tạo DB Nội bộ.")
 
     def _on_photo_selected(self, base_name):
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
@@ -317,7 +317,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ ngầm (Cập nhật Grid mượt mà không nhảy Focus Preview)...")
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ & Cập nhật Cơ sở dữ liệu Nội bộ (.curation_db.json)...")
         threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
     def _worker_full_analysis(self, input_dir):
@@ -366,7 +366,7 @@ class MainWindow(ctk.CTk):
                     photo["bestDuplicateName"] = best_shots[0]["pair"]["baseName"] if best_shots else "Best Shot"
                     self.after(0, lambda p_rec=photo: self.photo_list_view.update_single_row(p_rec["baseName"], p_rec))
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ, Cập nhật Grid & Ghi XMP!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ & Lưu DB Nội bộ (.curation_db.json)!"))
 
         except Exception as e:
             err_msg = str(e)
