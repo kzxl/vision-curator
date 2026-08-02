@@ -1,6 +1,5 @@
 """
-src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Báo Cáo Phân Tích Chuyên Sâu Đa Tiêu Chí.
-Hỗ trợ cả 2 chế độ: Copy (Sao chép) hoặc Move (Di chuyển file).
+src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected theo Bộ Lọc Tiêu Chí & Nội Dung AI
 """
 
 import os
@@ -35,10 +34,9 @@ def scan_photo_pairs(dir_path):
 
     return [p for p in pairs_map.values() if p["jpgPath"] is not None]
 
-def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="copy"):
+def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
     """
-    Xuất các ảnh đạt tiêu chuẩn vào thư mục ImageSelected & tạo báo cáo Markdown
-    Tham số export_mode: 'copy' (mặc định sao chép) hoặc 'move' (di chuyển hẳn file sang thư mục chọn)
+    Xuất ảnh theo cụm bộ lọc tùy chọn của người dùng (Sao, TQI, Thể loại AI, Copy/Move)
     """
     raw_dir = os.path.join(output_dir, "RAW")
     jpg_dir = os.path.join(output_dir, "JPG")
@@ -46,6 +44,37 @@ def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="
     if not is_dry_run:
         os.makedirs(raw_dir, exist_ok=True)
         os.makedirs(jpg_dir, exist_ok=True)
+
+    selected_photos = []
+
+    for photo in photos_data:
+        analysis = photo.get("analysis")
+        if not analysis:
+            continue
+
+        stars = analysis.get("stars", 3)
+        tqi = analysis.get("tqi", 70)
+        category = photo.get("category", "Tất cả")
+
+        # 1. Kiểm tra tiêu chí sao
+        if stars < min_stars:
+            continue
+
+        # 2. Kiểm tra tiêu chí TQI
+        if tqi < min_tqi:
+            continue
+
+        # 3. Kiểm tra thể loại AI
+        if "Hoa" in category_filter and "Hoa" not in category:
+            continue
+        if "Chân dung" in category_filter and "Chân dung" not in category and "Con người" not in category:
+            continue
+        if "Thú cưng" in category_filter and "Thú cưng" not in category and "Động vật" not in category:
+            continue
+        if "Tĩnh vật" in category_filter and "Tĩnh vật" not in category and "Nội thất" not in category:
+            continue
+
+        selected_photos.append(photo)
 
     copied_files = []
 
@@ -70,37 +99,32 @@ def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="
 
         copied_files.append(pair["baseName"])
 
-    best_shots = results.get("bestShots", [])
-    selected_photos = [p for p in best_shots if p.get("stars", 0) >= 4 or p.get("tqi", 0) >= 65]
-
-    if not selected_photos and best_shots:
-        selected_photos = [p for p in best_shots if p.get("isQualityPass", False)]
-
     for photo in selected_photos:
         transfer_pair(photo.get("pair"))
 
     report_path = os.path.join(output_dir, "BaoCao_BoCuc_Va_ChatLuong.md")
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
-
-    mode_str = "SỬ DỤNG CHẾ ĐỘ DI CHUYỂN FILE (MOVE)" if export_mode == "move" else "SỬ DỤNG CHẾ ĐỘ SAO CHÉP (COPY)"
+    mode_str = "DI CHUYỂN FILE (MOVE)" if export_mode == "move" else "SAO CHÉP FILE (COPY)"
 
     report_lines = [
-        "# Báo Cáo Phân Tích Kỹ Thuật Đa Tiêu Chí Chuyên Sâu (ImageSelected - Deep Engine)",
+        "# Báo Cáo Phân Tích & Xuất Ảnh Theo Bộ Lọc Tùy Chọn Nhiếp Ảnh Gia",
         "",
-        f"**Thời gian phân tích**: {now_str}",
+        f"**Thời gian xuất dữ liệu**: {now_str}",
         f"**Chế độ xuất file**: `{mode_str}`",
-        f"**Tổng số ảnh được chọn lọc**: {len(selected_photos)} bức ảnh",
+        f"**Bộ lọc chọn lọc**: Điểm TQI >= {min_tqi} | Đánh giá >= {min_stars} Sao | Thể loại: `{category_filter}`",
+        f"**Tổng số tác phẩm tuyển chọn được xuất**: {len(selected_photos)} bức ảnh",
         f"**Thư mục lưu trữ**: `{output_dir}`",
         "",
         "---",
         "",
-        "## 1. Danh Sách Ảnh Được Chọn & Chỉ Số Chất Lượng Kỹ Thuật TQI (0-100)",
+        "## 1. Danh Sách Ảnh Được Chọn Xuất & Chỉ Số Kỹ Thuật TQI",
         "",
         "| STT | Tên Tập Tin | TQI (0-100) | Độ Nét Focal | Xóa Phông Bokeh | Nhiễu ISO | EXIF (Khẩu / Tốc / ISO) | Đánh Giá |",
         "|:---:|:---|:---:|:---:|:---|:---|:---:|:---:|"
     ]
 
-    for idx, p in enumerate(selected_photos):
+    for idx, photo in enumerate(selected_photos):
+        p = photo.get("analysis", {})
         stars_str = "★" * p.get("stars", 3)
         exif = p.get("exif", {})
         exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
@@ -116,40 +140,8 @@ def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="
         "",
         "---",
         "",
-        "## 2. Phân Tích Kỹ Thuật Đa Tiêu Chí Chi Tiết Cho Từng Ảnh",
-        ""
-    ])
-
-    for idx, p in enumerate(selected_photos):
-        comp = p.get("composition", {})
-        pair_info = p.get("pair", {})
-        exif = p.get("exif", {})
-        focal = p.get("focalAnalysis", {})
-        noise = p.get("noiseAnalysis", {})
-        bokeh = p.get("bokehAnalysis", {})
-        clip = p.get("clippingAnalysis", {})
-        color = p.get("colorAnalysis", {})
-        tqi = p.get("tqi", 70)
-
-        report_lines.extend([
-            f"### 📸 {idx + 1}. {p['fileName']} (TQI: {tqi}/100 - {'★' * p.get('stars', 3)})",
-            f"- **Chỉ số Chất Lượng Kỹ Thuật (TQI)**: **{tqi} / 100 điểm**",
-            f"- **Độ sắc nét điểm lấy nét (Focal Sharpness)**: {focal.get('focalSharpness', p.get('sharpnessScore'))} (Laplacian toàn cảnh: {p['sharpnessScore']})",
-            f"- **Độ xóa phông Bokeh / DoF**: {bokeh.get('description', 'N/A')}",
-            f"- **Đánh giá Nhiễu ISO**: {noise.get('description', 'N/A')} (Chỉ số: {noise.get('noiseVal', 0)})",
-            f"- **Clipping & Dải Tương Phản**: {clip.get('description', 'N/A')} (Dynamic Range: {clip.get('dynamicRange', 0)})",
-            f"- **Sắc màu & Tông màu**: Tông màu {color.get('toneStatus', 'NEUTRAL')} | Sắc độ {color.get('satStatus', 'NORMAL')}",
-            f"- **Thông số nhiếp ảnh Canon**: {exif.get('camera')} | Tiêu cự: {exif.get('focalLength')} | Khẩu độ: {exif.get('aperture')} | Tốc độ: {exif.get('shutterSpeed')} | ISO: {exif.get('iso')}",
-            f"- **Kiểu bố cục**: {comp.get('style', 'N/A')} ({comp.get('description', 'N/A')})",
-            f"- **Cặp file đính kèm**: Cặp ảnh `{pair_info.get('baseName', '')}.CR2` + `{pair_info.get('baseName', '')}.JPG`",
-            ""
-        ])
-
-    report_lines.extend([
-        "---",
-        "",
-        "## 3. Quy Trình Bảo Toàn Dữ Liệu",
-        f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{export_mode.upper()}** nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
+        "## 2. Quy Trình Bảo Toàn Dữ Liệu",
+        f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{mode_str}** nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
         ""
     ])
 
@@ -165,3 +157,8 @@ def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="
         "selectedPhotos": selected_photos,
         "copiedFilesCount": len(copied_files)
     }
+
+def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="copy"):
+    best_shots = results.get("bestShots", [])
+    photos_data = [{"analysis": p, "pair": p.get("pair")} for p in best_shots]
+    return export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, is_dry_run=is_dry_run, export_mode=export_mode)

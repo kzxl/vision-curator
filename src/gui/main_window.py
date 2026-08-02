@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Loading Indicator & Fixed RGB Histogram Edition)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (1-Nút Phân Tích Duy Nhất & Cụm Xuất Ảnh Theo Tiêu Chí)
 """
 
 import os
@@ -12,7 +12,7 @@ import customtkinter as ctk
 
 from src.core.photo_analyzer import analyze_photo, analyze_photos_batch_parallel
 from src.core.photo_deduplicator import deduplicate_photos
-from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
+from src.core.photo_exporter import scan_photo_pairs, export_filtered_photos
 from src.core.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
 from src.gui.sidebar import SidebarFrame
 from src.gui.photo_list_view import PhotoListView
@@ -34,7 +34,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Speed & RGB Histogram)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Unified Analysis & Flexible Export Edition)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -45,13 +45,13 @@ class MainWindow(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        # 1. Sidebar Component
+        # 1. Sidebar Component (1-Nút Phân Tích & Cụm Xuất Ảnh Linh Hoạt)
         self.sidebar = SidebarFrame(
             self,
             on_browse_dir=self._on_browse_dir,
             on_filter_change=self._on_filter_change,
-            on_run_stage1=self._run_stage1,
-            on_run_stage2=self._run_stage2
+            on_run_full_analysis=self._run_full_analysis,
+            on_export_filtered=self._export_filtered
         )
         self.sidebar.grid(row=0, column=0, sticky="nsew")
 
@@ -69,7 +69,7 @@ class MainWindow(ctk.CTk):
         )
         self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        # 4. Preview Panel Component (Right Pane - Live Preview Bự & RGB Histogram)
+        # 4. Preview Panel Component (Right Pane - Live Preview Bự, RGB Histogram & Delete)
         self.preview_panel = PreviewPanel(
             self.main_container,
             on_delete_photo=self._on_delete_photo
@@ -116,14 +116,14 @@ class MainWindow(ctk.CTk):
                 "baseName": pair["baseName"],
                 "status": status,
                 "pair": pair,
-                "analysis": None
+                "analysis": None,
+                "category": "Tất cả"
             })
 
-        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
         self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
 
     def _on_photo_selected(self, base_name):
-        """Phản hồi cực nhanh 0.01s khi click chọn ảnh kèm hiệu ứng Loading"""
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
         if not photo_record:
             return
@@ -132,14 +132,11 @@ class MainWindow(ctk.CTk):
         if not os.path.exists(jpg_path):
             return
 
-        # 1. Hiển thị ảnh Preview BỰ & Histogram RGB ngay lập tức trong 0.01 giây
         self.preview_panel.render_image(jpg_path, base_name=base_name)
 
-        # 2. Nếu đã có kết quả phân tích trong Cache -> Hiển thị text ngay lập tức
         if photo_record["analysis"] is not None:
             self._update_photo_detail_text(photo_record, jpg_path)
         else:
-            # 3. Nếu chưa có analysis -> Hiển thị thông báo Loading và chạy phân tích ngầm!
             loading_msg = (
                 f"📸 TẬP TIN: {base_name}.JPG (.CR2)\n"
                 f"🏷️ TRẠNG THÁI: {photo_record['status']}\n"
@@ -157,6 +154,8 @@ class MainWindow(ctk.CTk):
     def _update_photo_detail_text(self, photo_record, jpg_path):
         critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
         analysis = photo_record["analysis"]
+        photo_record["category"] = critique.get("category", "Tất cả")
+
         tqi = analysis.get("tqi", 70)
         noise = analysis.get("noiseAnalysis", {})
         bokeh = analysis.get("bokehAnalysis", {})
@@ -181,7 +180,6 @@ class MainWindow(ctk.CTk):
         self.preview_panel.render_details("\n".join(detail_lines))
 
     def _on_delete_photo(self, base_name):
-        """Xóa an toàn cặp ảnh JPG + CR2 bằng cách chuyển vào TrashQuarantine/"""
         photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
         if not photo_record:
             return
@@ -209,7 +207,7 @@ class MainWindow(ctk.CTk):
             shutil.move(pair["cr2Path"], os.path.join(trash_raw, os.path.basename(pair["cr2Path"])))
 
         self.photos_data = [p for p in self.photos_data if p["baseName"] != base_name]
-        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
         self.status_label.configure(text=f"🗑️ Đã di chuyển cặp ảnh '{base_name}' vào thư mục cách ly TrashQuarantine/.")
         self.preview_panel.render_details(f"🗑️ Bức ảnh {base_name} đã được di chuyển vào TrashQuarantine/.\n")
 
@@ -225,7 +223,8 @@ class MainWindow(ctk.CTk):
             self.progressbar.set(1.0)
             self.preview_panel.reset_title()
 
-    def _run_stage1(self):
+    def _run_full_analysis(self):
+        """1-NÚT DUY NHẤT: Bắt đầu phân tích toàn bộ ảnh (Laplacian, EXIF, TQI & AI Vision)"""
         if self.is_processing:
             return
 
@@ -234,26 +233,19 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        mode_text = self.sidebar.export_mode_val.get()
-        mode = "move" if "Move" in mode_text else "copy"
+        self._set_ui_processing(True, "⚡ Đang phân tích TỔNG THỂ bằng Đa Luồng Song Song (8 Threads CPU)...")
+        threading.Thread(target=self._worker_full_analysis, args=(target_dir,), daemon=True).start()
 
-        self._set_ui_processing(True, f"⏳ Đang chạy Stage 1 ({mode.upper()} Mode) Đa Luồng Song Song...")
-        threading.Thread(target=self._worker_stage1, args=(target_dir, mode), daemon=True).start()
-
-    def _worker_stage1(self, input_dir, export_mode):
+    def _worker_full_analysis(self, input_dir):
         try:
-            dry_run = self.sidebar.is_dry_run.get()
-            thresh = self.sidebar.threshold_val.get()
-            out_dir = r"d:\Canon 5D2\ImageSelected"
-
             pairs = scan_photo_pairs(input_dir)
-
             if not pairs:
                 self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!"))
                 return
 
             def real_time_progress(idx, total, path, res_pair):
                 critique_rt = generate_dynamic_visual_critique(path, res_pair)
+                res_pair["category"] = critique_rt.get("category", "Tất cả")
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
 
             analyzed = analyze_photos_batch_parallel(
@@ -263,48 +255,66 @@ class MainWindow(ctk.CTk):
                 folder_path=input_dir
             )
 
-            dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
-            exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run, export_mode=export_mode)
-
             folder_name = os.path.basename(input_dir.rstrip("/\\"))
             for photo in self.photos_data:
                 matching_res = next((a for a in analyzed if a and a.get("fileName") == f"{photo['baseName']}.JPG"), None)
                 if matching_res:
                     photo["analysis"] = matching_res
+                    critique = generate_dynamic_visual_critique(photo["pair"]["jpgPath"], matching_res)
+                    photo["category"] = critique.get("category", "Tất cả")
                 photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            self.after(0, lambda: self._finish_worker(f"✅ Đã hoàn thành Stage 1 ({export_mode.upper()} Mode)!"))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành phân tích TỔNG THỂ! Bạn có thể xuất ảnh theo bộ lọc."))
 
         except Exception as e:
             err_msg = str(e)
-            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 1: {err_msg}"))
+            self.after(0, lambda: self._finish_worker(f"❌ Lỗi phân tích: {err_msg}"))
 
-    def _run_stage2(self):
-        if self.is_processing:
+    def _export_filtered(self):
+        """XUẤT ÁNH THEO CỤM BỘ LỌC TÙY CHỌN CỦA NGUỜI DÙNG"""
+        if not self.photos_data:
+            messagebox.showwarning("Thông báo", "Vui lòng chọn thư mục và phân tích ảnh trước khi xuất!")
             return
 
-        target_dir = self.sidebar.dir_entry.get().strip()
-        folder_name = os.path.basename(target_dir.rstrip("/\\"))
+        stars_str = self.sidebar.min_stars_val.get()
+        min_stars = 3
+        if "★5" in stars_str:
+            min_stars = 5
+        elif "★4" in stars_str:
+            min_stars = 4
 
-        self._set_ui_processing(True, f"⏳ Đang chạy Stage 2: AI YOLOv8 Nano phân tích '{folder_name}'...")
-        threading.Thread(target=self._worker_stage2, args=(folder_name,), daemon=True).start()
+        tqi_str = self.sidebar.min_tqi_val.get()
+        min_tqi = int(tqi_str.replace("TQI >=", "").strip()) if "TQI" in tqi_str else 65
 
-    def _worker_stage2(self, folder_name):
+        cat_filter = self.sidebar.category_export_val.get()
+        mode_text = self.sidebar.export_mode_val.get()
+        export_mode = "move" if "Move" in mode_text else "copy"
+        out_dir = r"d:\Canon 5D2\ImageSelected"
+
+        self._set_ui_processing(True, f"📤 Đang xuất ảnh theo bộ lọc (Sao >= {min_stars}, TQI >= {min_tqi}, Thể loại: {cat_filter})...")
+        
         try:
-            def real_time_callback(idx, total, file_path, critique):
-                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, file_path, critique))
+            res = export_filtered_photos(
+                out_dir, 
+                self.photos_data, 
+                min_stars=min_stars, 
+                min_tqi=min_tqi, 
+                category_filter=cat_filter, 
+                is_dry_run=False, 
+                export_mode=export_mode
+            )
 
-            res = process_ai_selection(folder_name, progress_callback=real_time_callback)
-
+            folder_name = os.path.basename(self.sidebar.dir_entry.get().strip().rstrip("/\\"))
             for photo in self.photos_data:
                 photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 2 AISelect!"))
+            count = len(res.get("selectedPhotos", []))
+            self._finish_worker(f"✅ Đã xuất {count} bức ảnh vào thư mục ImageSelected ({mode_text})!")
+            messagebox.showinfo("Xuất ảnh thành công", f"Đã xuất thành công {count} bức ảnh đạt chuẩn vào:\n{out_dir}")
 
         except Exception as e:
-            err_msg = str(e)
-            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 2: {err_msg}"))
+            self._finish_worker(f"❌ Lỗi xuất ảnh: {e}")
 
     def _finish_worker(self, status_msg):
         self._set_ui_processing(False, status_msg)
-        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.photo_list_view.populate(self.photos_data, filter_choice="Tất cả")
