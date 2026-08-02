@@ -1,9 +1,5 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & 3 Module Mini-AI Chuyên Sâu (Deep Engine - OpenCV 5.0 Safe)
-Tích hợp:
-1. Mini-AI Nhận diện Chân dung & Mắt (Face & Eye Quality)
-2. Thuật toán Bảng Màu Thẩm Mỹ Palette (5 Dominant Hex Colors & Color Harmony 0-100)
-3. Thuật toán Đường Chân Trời Nghiêng (Horizon Tilt Angle) & Ánh Sáng Giờ Vàng
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật & 3 Module Mini-AI Chuyên Sâu + Logic Bố Cục Cấu Trúc
 """
 
 import os
@@ -13,7 +9,6 @@ import numpy as np
 import exifread
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-# Khởi tạo an toàn cho OpenCV 5.0 Alpha
 FACE_CASCADE = None
 EYE_CASCADE = None
 try:
@@ -112,7 +107,6 @@ def detect_subject_focal_sharpness(gray_img):
 
 # ---------------- MODULE 1: MINI-AI PHÁT HIỆN CHÂN DỤNG & MẮT ----------------
 def detect_face_and_eye_quality(gray_img):
-    """Mini-AI phát hiện số lượng khuôn mặt, đo độ nét mắt & kiểm tra nhắm mắt/mở mắt"""
     if gray_img is None or FACE_CASCADE is None or FACE_CASCADE.empty():
         return {"hasFace": False, "faceCount": 0, "eyeStatus": "NO_FACE", "description": "Không có dữ liệu khuôn mặt"}
 
@@ -165,7 +159,6 @@ def detect_face_and_eye_quality(gray_img):
 
 # ---------------- MODULE 2: THUẬT TOÁN BẢNG MÀU THẨM MỸ & COLOR HARMONY ----------------
 def analyze_color_harmony_palette(img):
-    """Trích xuất 5 màu chủ đạo Hex Palette & Chấm điểm Phối Màu Thẩm Mỹ Color Harmony (0-100)"""
     if img is None:
         return {"dominantHex": ["#808080"], "colorHarmonyScore": 75, "style": "NATURAL"}
 
@@ -212,7 +205,6 @@ def analyze_color_harmony_palette(img):
 
 # ---------------- MODULE 3: ĐƯỜNG CHÂN TRỜI NGHIÊNG & ÁNH SÁNG GIỜ VÀNG ----------------
 def analyze_horizon_and_lighting_style(gray_img, img):
-    """Phát hiện độ nghiêng đường chân trời (Horizon Tilt Angle) & nhận diện Giờ Vàng (Golden Hour)"""
     if gray_img is None:
         return {"horizonTilt": 0.0, "isStraight": True, "lightingStyle": "NATURAL"}
 
@@ -395,53 +387,60 @@ def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info,
 
     return max(0, min(100, int(round(tqi))))
 
+# ---------------- THUẬT TOÁN PHÂN TÍCH BỐ CỤC CẤU TRÚC 3X3 HỆ THỐNG NÂNG CẤP ----------------
 def analyze_composition(gray_img):
-    height, width = gray_img.shape
-    h_chunk = height // 3
-    w_chunk = width // 3
+    """Phân tích bố cục chính xác dựa trên mật độ đường nét Canny & phân bổ trọng tâm 3x3 Grid"""
+    if gray_img is None or gray_img.size == 0:
+        return {"style": "UNKNOWN", "description": "Không có dữ liệu ảnh", "compositionScore": 70}
 
-    grid_luminance = []
+    small_gray = cv2.resize(gray_img, (300, 300))
+    edges = cv2.Canny(small_gray, 50, 150)
+
+    grid_edges = np.zeros((3, 3), dtype=np.float32)
     for r in range(3):
-        row_lum = []
         for c in range(3):
-            sub_region = gray_img[r * h_chunk : (r + 1) * h_chunk, c * w_chunk : (c + 1) * w_chunk]
-            avg_lum = float(np.mean(sub_region)) if sub_region.size > 0 else 128.0
-            row_lum.append(avg_lum)
-        grid_luminance.append(row_lum)
+            cell = edges[r * 100 : (r + 1) * 100, c * 100 : (c + 1) * 100]
+            grid_edges[r, c] = float(np.sum(cell > 0))
 
-    center_weight = grid_luminance[1][1]
-    thirds_weight = (grid_luminance[0][0] + grid_luminance[0][2] + grid_luminance[2][0] + grid_luminance[2][2]) / 4.0
-    left_weight = (grid_luminance[0][0] + grid_luminance[1][0] + grid_luminance[2][0]) / 3.0
-    right_weight = (grid_luminance[0][2] + grid_luminance[1][2] + grid_luminance[2][2]) / 3.0
+    total_edges = float(np.sum(grid_edges))
+    if total_edges == 0:
+        total_edges = 1.0
 
-    symmetry_diff = abs(left_weight - right_weight)
+    center_pct = (grid_edges[1, 1] / total_edges) * 100.0
+    thirds_pct = ((grid_edges[0, 1] + grid_edges[1, 0] + grid_edges[1, 2] + grid_edges[2, 1]) / total_edges) * 100.0
+
+    left_half = edges[:, :150]
+    right_half_flipped = cv2.flip(edges[:, 150:], 1)
+    diff = cv2.absdiff(left_half, right_half_flipped)
+    symmetry_error = (float(np.sum(diff > 0)) / total_edges) * 100.0
 
     style = "NATURAL"
-    description = "Bố cục tự nhiên, ánh sáng phân bổ đều"
-    composition_score = 75
+    description = "Bố cục tự nhiên, đường nét phân bổ tự do"
+    score = 75
 
-    if symmetry_diff < 15.0:
+    if symmetry_error < 18.0 and center_pct < 45.0:
         style = "SYMMETRIC"
-        description = "Bố cục đối xứng cân bằng (Left-Right Symmetry)"
-        composition_score = 90
-    elif thirds_weight > center_weight * 1.1:
+        description = "Bố cục đối xứng cấu trúc cân bằng (Structural Symmetry)"
+        score = 90
+    elif thirds_pct > 40.0:
         style = "RULE_OF_THIRDS"
-        description = "Bố cục 1/3 điểm nhấn (Rule of Thirds)"
-        composition_score = 95
-    elif center_weight > thirds_weight * 1.15:
+        description = "Bố cục 1/3 chuẩn nhiếp ảnh (Rule of Thirds)"
+        score = 95
+    elif center_pct > 35.0:
         style = "CENTERED"
         description = "Bố cục trung tâm nổi bật chủ thể (Center Framing)"
-        composition_score = 88
+        score = 88
 
     return {
         "style": style,
         "description": description,
-        "compositionScore": composition_score,
-        "symmetryDiff": round(symmetry_diff, 1)
+        "compositionScore": score,
+        "centerPct": round(center_pct, 1),
+        "thirdsPct": round(thirds_pct, 1),
+        "symmetryError": round(symmetry_error, 1)
     }
 
 def analyze_photo(file_path):
-    """Phân tích chi tiết chuyên sâu đa tiêu chí kết hợp 3 Module Mini-AI mới (OpenCV 5.0 Safe)"""
     file_name = os.path.basename(file_path)
     file_size = os.path.getsize(file_path)
 

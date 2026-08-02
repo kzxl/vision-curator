@@ -1,5 +1,5 @@
 """
-src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Phê Bình Đa Tiêu Chí + 3 Module Mini-AI
+src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với Từ Điển COCO 80 Nhãn Nhiếp Ảnh Tiếng Việt & Trình Bày Gạch Đầu Dòng
 """
 
 import os
@@ -11,23 +11,108 @@ from datetime import datetime
 from ultralytics import YOLO
 from src.core.photo_analyzer import analyze_photo
 
-# Tải trước mô hình YOLOv8 Nano (6MB)
 YOLO_MODEL = YOLO("yolov8n.pt")
 
+# BẢNG TỪ ĐIỂN MỞ RỘNG TOÀN BỘ 80 NHÃN COCO DATASET SANG NGHỆ THUẬT NHIẾP ẢNH TIẾNG VIỆT
 CLASS_NAME_MAP_VI = {
+    # Con người & Chân dung
     "person": "Con người / Chân dung (Portrait)",
+
+    # Hoa lá & Thực vật
     "flower": "Hoa & Cận cảnh Thực vật (Floral & Botanical)",
     "potted plant": "Hoa lá / Cây cảnh (Potted Plant)",
+    "vase": "Bình hoa / Tĩnh vật (Vase)",
+
+    # Động vật & Thú cưng
     "dog": "Thú cưng Chó (Pet Dog)",
     "cat": "Thú cưng Mèo (Pet Cat)",
-    "bird": "Chim & Động vật hoang dã (Bird)",
+    "bird": "Chim & Chim cảnh (Bird)",
+    "horse": "Ngựa & Động vật Trang trại (Horse)",
+    "sheep": "Cừu & Động vật Đồng cỏ (Sheep)",
+    "cow": "Bò & Cảnh Nông thôn (Cow)",
+    "elephant": "Voi & Động vật Hoang dã (Elephant)",
+    "bear": "Gấu & Động vật Hoang dã (Bear)",
+    "zebra": "Ngựa vằn & Động vật Thiên nhiên (Zebra)",
+    "giraffe": "Hươu cao cổ & Động vật Thiên nhiên (Giraffe)",
+
+    # Phương tiện & Giao thông
+    "car": "Phương tiện Ô tô (Automobile)",
+    "motorbike": "Xe máy / Mô tô (Motorcycle)",
+    "bicycle": "Xe đạp / Thể thao (Bicycle)",
+    "bus": "Xe buýt / Xe khách (Bus)",
+    "train": "Tàu hỏa / Đường sắt (Train)",
+    "truck": "Xe tải / Giao thông (Truck)",
+    "boat": "Thuyền / Cảnh Biển (Boat)",
+    "airplane": "Máy bay / Hàng không (Airplane)",
+
+    # Ẩm thực & Food Photography
     "bottle": "Tĩnh vật Chai lọ (Still Life Bottle)",
     "cup": "Tĩnh vật Cốc trà (Still Life Cup)",
-    "chair": "Nội thất Ghế (Interior Chair)",
-    "couch": "Nội thất Sofa (Interior Couch)",
-    "vase": "Bình hoa / Tĩnh vật (Vase)",
-    "car": "Phương tiện Ô tô (Automobile)",
-    "laptop": "Thiết bị Công nghệ (Laptop)"
+    "wine glass": "Ly rượu vang / Tiệc (Wine Glass)",
+    "bowl": "Bát tô / Ẩm thực (Bowl)",
+    "fork": "Nĩa / Ẩm thực (Fork)",
+    "knife": "Dao / Ẩm thực (Knife)",
+    "spoon": "Thìa / Ẩm thực (Spoon)",
+    "banana": "Hoa quả Chuối (Banana)",
+    "apple": "Hoa quả Táo (Apple)",
+    "sandwich": "Món ăn Bánh mì (Sandwich)",
+    "orange": "Hoa quả Cam (Orange)",
+    "broccoli": "Rau súp lơ (Broccoli)",
+    "carrot": "Rau củ Cà rốt (Carrot)",
+    "hot dog": "Món ăn Hotdog (Hot Dog)",
+    "pizza": "Món ăn Pizza (Pizza)",
+    "donut": "Bánh Donut (Donut)",
+    "cake": "Bánh ngọt / Sinh nhật (Cake)",
+
+    # Nội thất & Tĩnh vật
+    "chair": "Nội thất Ghế (Chair)",
+    "couch": "Nội thất Sofa (Couch)",
+    "bed": "Nội thất Giường ngủ (Bed)",
+    "dining table": "Nội thất Bàn ăn (Dining Table)",
+    "toilet": "Nội thất Phòng tắm (Toilet)",
+    "tv": "Thiết bị Tivi (TV Monitor)",
+    "laptop": "Thiết bị Laptop (Laptop)",
+    "mouse": "Chuột máy tính (Mouse)",
+    "remote": "Điều khiển Từ xa (Remote)",
+    "keyboard": "Bàn phím Máy tính (Keyboard)",
+    "cell phone": "Điện thoại Di động (Cell Phone)",
+    "microwave": "Lò vi sóng (Microwave)",
+    "oven": "Lò nướng (Oven)",
+    "toaster": "Máy nướng bánh (Toaster)",
+    "sink": "Bồn rửa (Sink)",
+    "refrigerator": "Tủ lạnh (Refrigerator)",
+    "book": "Sách / Tĩnh vật đọc sách (Book)",
+    "clock": "Đồng hồ / Tĩnh vật (Clock)",
+
+    # Thời trang & Phụ kiện
+    "backpack": "Balo / Phụ kiện (Backpack)",
+    "umbrella": "Chiếc ô / Thời trang (Umbrella)",
+    "handbag": "Túi xách / Thời trang (Handbag)",
+    "tie": "Cà vạt / Thời trang (Tie)",
+    "suitcase": "Vali / Du lịch (Suitcase)",
+
+    # Thể thao & Hoạt động
+    "frisbee": "Đĩa bay Thể thao (Frisbee)",
+    "skis": "Ván trượt tuyết (Skis)",
+    "snowboard": "Ván trượt tuyết (Snowboard)",
+    "sports ball": "Bóng Thể thao (Sports Ball)",
+    "kite": "Con diều / Bầu trời (Kite)",
+    "baseball bat": "Gậy bóng chày (Baseball Bat)",
+    "baseball glove": "Găng bóng chày (Baseball Glove)",
+    "skateboard": "Ván trượt đường phố (Skateboard)",
+    "surfboard": "Ván lướt sóng (Surfboard)",
+    "tennis racket": "Vợt tennis (Tennis Racket)",
+
+    # Đô thị & Đồ vật khác
+    "traffic light": "Đèn giao thông / Đô thị (Traffic Light)",
+    "fire hydrant": "Trụ cứu hỏa / Đô thị (Fire Hydrant)",
+    "stop sign": "Biển báo Dừng (Stop Sign)",
+    "parking meter": "Máy thu phí đỗ xe (Parking Meter)",
+    "bench": "Ghế công viên / Đô thị (Bench)",
+    "scissors": "Kéo cắt (Scissors)",
+    "teddy bear": "Gấu bông (Teddy Bear)",
+    "hair drier": "Máy sấy tóc (Hair Drier)",
+    "toothbrush": "Bàn chải đánh răng (Toothbrush)"
 }
 
 FALSE_POSITIVE_CLASSES = {"bird", "airplane", "kite", "umbrella", "handbag", "scissors", "frisbee", "teddy bear"}
@@ -101,11 +186,11 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
         obj_cls = top_obj["class"]
         vi_category = CLASS_NAME_MAP_VI.get(obj_cls, f"Chủ thể {obj_cls.capitalize()}")
         title = f"Tác phẩm {vi_category.split('(')[0].strip()} ({base_name})"
-        ai_note = f"AI Vision & YOLOv8 phát hiện chủ thể **{obj_cls}** (Độ tin cậy: {top_obj['confidence']}%)."
+        ai_note = f"Phát hiện chủ thể **{obj_cls}** (Độ tin cậy: {top_obj['confidence']}%)"
     else:
         vi_category = "Nhiếp ảnh Chi Tiết & Tĩnh Vật Nghệ Thuật (Fine Art Detail)"
         title = f"Tác phẩm cận cảnh nghệ thuật ({base_name})"
-        ai_note = "AI phân tích bố cục & dải màu phát hiện không gian góc chụp nghệ thuật tĩnh vật."
+        ai_note = "Phân tích không gian góc chụp nghệ thuật tĩnh vật"
 
     tone_str = "tông màu ấm nắng rực rỡ" if color.get("toneStatus") == "WARM_TONE" else "tông màu mát dịu"
     if avg_lum < 50:
@@ -124,30 +209,36 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
 
     palette_hex_str = " ".join(palette.get("dominantHex", ["#808080"]))
     face_desc = face.get("description", "")
+    exif_str = f"{exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}"
 
     if is_recommended:
         reason = (
             f"⭐ ĐỀ XUẤT CHỌN (RECOMMENDED BEST SHOTS):\n"
-            f"{ai_note} Đạt chỉ số chất lượng TQI: {tqi}/100 với độ nét lấy nét: {eff_sharpness}. "
-            f"{face_desc}. Bảng màu Palette: {palette_hex_str} (Color Harmony: {palette.get('colorHarmonyScore', 80)}/100). "
-            f"{noise.get('description', '')}. Thông số Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}. Đủ tiêu chuẩn tuyển chọn cao."
+            f"  • AI Vision: {ai_note}\n"
+            f"  • Kỹ thuật TQI: Đạt {tqi}/100 điểm với độ nét lấy nét {eff_sharpness}\n"
+            f"  • Chất lượng: {noise.get('description', '')}\n"
+            f"  • Bảng màu Palette: {palette_hex_str} (Color Harmony: {palette.get('colorHarmonyScore', 80)}/100)\n"
+            f"  • Thông số Canon: {exif_str}\n"
+            f"  • Kết luận: Đủ tiêu chuẩn tuyển chọn nhiếp ảnh cao."
         )
     else:
         reject_reasons = []
         if eff_sharpness < 50.0:
-            reject_reasons.append(f"ảnh bị mờ nét (Độ nét {eff_sharpness} < 50.0)")
+            reject_reasons.append(f"bị mờ nét (Độ nét {eff_sharpness} < 50.0)")
         if tqi < 60:
             reject_reasons.append(f"chỉ số TQI thấp ({tqi}/100 điểm)")
         if exp_status != "NORMAL":
             reject_reasons.append(f"phơi sáng không đạt ({exp_status})")
         if face.get("eyeStatus") == "POSSIBLE_BLINK":
-            reject_reasons.append("chủ thể nhắm mắt/nhắm hờ")
+            reject_reasons.append("chủ thể có dấu hiệu nhắm mắt/nhắm hờ")
 
         reason_str = ", ".join(reject_reasons) if reject_reasons else "chất lượng tổng thể chưa đạt tiêu chuẩn"
         reason = (
             f"⚠️ ĐỀ XUẤT KHÔNG CHỌN (NOT RECOMMENDED):\n"
-            f"Ảnh chưa đạt tiêu chuẩn do {reason_str}. "
-            f"Thông số Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
+            f"  • Lý do từ chối: {reason_str}\n"
+            f"  • Điểm TQI: {tqi}/100 điểm (Độ nét: {eff_sharpness})\n"
+            f"  • Thông số Canon: {exif_str}\n"
+            f"  • Kết luận: Không đủ tiêu chuẩn tuyển chọn cao."
         )
 
     return {
@@ -238,7 +329,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
             f"- **Chủ thể phát hiện**: {objs_str}",
             f"- **Đánh giá Bố cục & DoF**: {item['composition']}",
             f"- **Ánh sáng & Màu sắc**: {item['lighting']}",
-            f"- **Phán quyết AI**: {item['reason']}",
+            f"- **Phán quyết AI**: \n{item['reason']}",
             f"- **Cặp file lưu trữ**: `{item['baseName']}.CR2` + `{item['baseName']}.JPG`",
             ""
         ])

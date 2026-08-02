@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (Ghi Metadata XMP Lightroom & Đề Xuất Xóa Ảnh Trùng)
+src/gui/main_window.py - Cửa sổ chính Desktop App (Gạch Đầu Dòng Đề Xuất Trực Quan & Logic Bố Cục Cấu Trúc)
 """
 
 import os
@@ -23,7 +23,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Studio (Adobe XMP Metadata & Duplicate Detector)")
+        self.title("📷 Canon 5D Mark II - AI Photo Studio (Clean Bullet Recommendations & Structural Composition)")
         self.geometry("1360 x 850")
         self.minsize(1080, 720)
 
@@ -166,8 +166,9 @@ class MainWindow(ctk.CTk):
             best_name = photo_record.get("bestDuplicateName", "Best Shot")
             reason_text = (
                 f"🗑️ ĐỀ XUẤT XÓA (TRÙNG LẶP - NOT RECOMMENDED):\n"
-                f"Ảnh chụp liên tiếp bị trùng lặp với bức ảnh nét hơn '{best_name}.JPG' nhưng có điểm chất lượng thấp hơn. "
-                f"Đề xuất di chuyển vào TrashQuarantine/ để giải phóng dung lượng đĩa."
+                f"  • Lý do từ chối: Trùng lặp với ảnh chụp liên tiếp nét hơn '{best_name}.JPG'\n"
+                f"  • Điểm TQI: {tqi}/100 điểm (Có điểm chất lượng kém hơn ảnh Best Shot)\n"
+                f"  • Hành động đề xuất: Di chuyển vào TrashQuarantine/ để giải phóng bộ nhớ đĩa."
             )
 
         detail_lines = [
@@ -266,7 +267,6 @@ class MainWindow(ctk.CTk):
                 folder_path=input_dir
             )
 
-            # ĐỐI CHIẾU PHÁT HIỆN TRÙNG LẶP BURST SHOTS (DHASH 64-BIT)
             dedup_results = deduplicate_photos(analyzed, threshold_distance=self.sidebar.threshold_val.get())
             best_shots = dedup_results.get("bestShots", [])
             best_names = {b["pair"]["baseName"] for b in best_shots if b.get("pair")}
