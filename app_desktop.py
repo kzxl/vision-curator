@@ -1,14 +1,17 @@
 """
-app_desktop.py - Giao diện Desktop App Chuyên Nghiệp (Canon 5D M2 AI Studio)
-Xây dựng bằng CustomTkinter (Windows 11 Dark Mode UI)
-Tích hợp OpenCV, dHash 9x8, EXIF RAW & YOLOv8 Nano.
+app_desktop.py - Giao diện Desktop App Chuyên Nghiệp (Canon 5D M2 AI Studio - Visual Edition)
+Bổ sung:
+1. Tự động phát hiện ảnh đã tuyển chọn vào ImageSelected & AISelect.
+2. Khung xem trước Live Photo Preview phóng to Thumbnail sắc nét.
+3. Thống kê thông số EXIF Canon & Nhãn AI YOLOv8 Nano trực quan.
 """
 
 import os
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
+from PIL import Image
 import customtkinter as ctk
 
 # Tái cấu hình UTF-8 cho Windows stdout/stderr
@@ -23,26 +26,43 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from scripts.photo_analyzer import analyze_photo
 from scripts.photo_deduplicator import deduplicate_photos
 from scripts.photo_exporter import scan_photo_pairs, export_organized_photos
-from scripts.ai_stage2_curator import process_ai_selection
+from scripts.ai_stage2_curator import process_ai_selection, generate_dynamic_visual_critique
 
 # Thiết lập giao diện CustomTkinter
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("green")
 
+def check_photo_selection_status(base_name, folder_name="2026_08_02"):
+    """
+    Tự động kiểm tra trạng thái tuyển chọn của bức ảnh trên đĩa
+    """
+    root_dir = r"d:\Canon 5D2"
+    ai_select_jpg = os.path.join(root_dir, "AISelect", folder_name, "JPG", f"{base_name}.JPG")
+    image_selected_jpg = os.path.join(root_dir, "ImageSelected", "JPG", f"{base_name}.JPG")
+
+    if os.path.exists(ai_select_jpg):
+        return "🎨 AISelect"
+    elif os.path.exists(image_selected_jpg):
+        return "✅ ImageSelected"
+    else:
+        return "⏳ Chưa chọn"
+
 class CanonAIStudioApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Desktop Edition)")
-        self.geometry("1180 x 760")
-        self.minsize(1000, 680)
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Visual Desktop Edition)")
+        self.geometry("1280 x 800")
+        self.minsize(1080, 720)
 
         # Biến trạng thái
         self.selected_dir = r"d:\Canon 5D2\2026_08_02"
-        self.output_dir = r"d:\Canon 5D2\ImageSelected"
         self.is_dry_run = tk.BooleanVar(value=True)
         self.threshold_val = tk.IntVar(value=6)
+        self.filter_status_val = tk.StringVar(value="Tất cả")
         self.is_processing = False
+        self.photos_data = []  # Lưu dữ liệu phân tích các ảnh
+        self.current_preview_image = None
 
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
@@ -51,11 +71,14 @@ class CanonAIStudioApp(ctk.CTk):
         self._build_main_area()
         self._build_statusbar()
 
+        # Tự động nạp danh sách ảnh ban đầu
+        self.after(500, self._initial_load)
+
     def _build_sidebar(self):
         """Khung điều khiển bên trái Sidebar"""
         self.sidebar_frame = ctk.CTkFrame(self, width=280, corner_radius=0)
         self.sidebar_frame.grid(row=0, column=0, sticky="nsew", padx=0, pady=0)
-        self.sidebar_frame.grid_rowconfigure(9, weight=1)
+        self.sidebar_frame.grid_rowconfigure(12, weight=1)
 
         # Title Logo
         logo_label = ctk.CTkLabel(
@@ -63,17 +86,16 @@ class CanonAIStudioApp(ctk.CTk):
             text="📷 Canon 5D M2 AI Studio", 
             font=ctk.CTkFont(size=18, weight="bold")
         )
-        logo_label.grid(row=0, column=0, padx=20, pady=(20, 10))
+        logo_label.grid(row=0, column=0, padx=20, pady=(20, 5))
 
         subtitle_label = ctk.CTkLabel(
             self.sidebar_frame, 
-            text="Hệ Thống Lọc Ảnh Kỹ Thuật & AI Vision", 
+            text="Trợ Lý Lọc & AI Vision Nhiếp Ảnh", 
             font=ctk.CTkFont(size=12),
             text_color="gray"
         )
-        subtitle_label.grid(row=1, column=0, padx=20, pady=(0, 15))
+        subtitle_label.grid(row=1, column=0, padx=20, pady=(0, 10))
 
-        # Phân cách
         separator = ctk.CTkFrame(self.sidebar_frame, height=2, fg_color="gray30")
         separator.grid(row=2, column=0, sticky="ew", padx=15, pady=5)
 
@@ -94,17 +116,29 @@ class CanonAIStudioApp(ctk.CTk):
         )
         browse_btn.grid(row=5, column=0, padx=20, pady=5, sticky="ew")
 
-        # Công tắc Dry-run & Slider
+        # Bộ lọc trạng thái tuyển chọn
+        filter_label = ctk.CTkLabel(self.sidebar_frame, text="🏷️ Lọc Trạng Thái Tuyển Chọn:")
+        filter_label.grid(row=6, column=0, padx=20, pady=(10, 2), sticky="w")
+
+        self.filter_dropdown = ctk.CTkOptionMenu(
+            self.sidebar_frame,
+            values=["Tất cả", "🎨 Chỉ ảnh AISelect", "✅ Chỉ ảnh ImageSelected", "⏳ Chỉ ảnh Chưa chọn"],
+            variable=self.filter_status_val,
+            command=self._apply_filter
+        )
+        self.filter_dropdown.grid(row=7, column=0, padx=20, pady=5, sticky="ew")
+
+        # Công tắc Dry-run & Slider dHash
         self.dry_run_switch = ctk.CTkSwitch(
             self.sidebar_frame, 
             text="Chế độ Mô phỏng (--dry-run)", 
             variable=self.is_dry_run,
             onvalue=True, offvalue=False
         )
-        self.dry_run_switch.grid(row=6, column=0, padx=20, pady=(15, 10), sticky="w")
+        self.dry_run_switch.grid(row=8, column=0, padx=20, pady=(15, 5), sticky="w")
 
-        thresh_label = ctk.CTkLabel(self.sidebar_frame, text="⚡ Ngưỡng dHash (Trùng lặp):")
-        thresh_label.grid(row=7, column=0, padx=20, pady=(5, 0), sticky="w")
+        thresh_label = ctk.CTkLabel(self.sidebar_frame, text="⚡ Ngưỡng dHash Trùng:")
+        thresh_label.grid(row=9, column=0, padx=20, pady=(5, 0), sticky="w")
 
         self.thresh_slider = ctk.CTkSlider(
             self.sidebar_frame, 
@@ -112,7 +146,7 @@ class CanonAIStudioApp(ctk.CTk):
             number_of_steps=11, 
             variable=self.threshold_val
         )
-        self.thresh_slider.grid(row=8, column=0, padx=20, pady=(5, 15), sticky="ew")
+        self.thresh_slider.grid(row=10, column=0, padx=20, pady=(5, 15), sticky="ew")
 
         # Nút Thực thi
         self.btn_stage1 = ctk.CTkButton(
@@ -124,7 +158,7 @@ class CanonAIStudioApp(ctk.CTk):
             hover_color="#059669",
             height=40
         )
-        self.btn_stage1.grid(row=10, column=0, padx=20, pady=10, sticky="ew")
+        self.btn_stage1.grid(row=13, column=0, padx=20, pady=10, sticky="ew")
 
         self.btn_stage2 = ctk.CTkButton(
             self.sidebar_frame, 
@@ -135,31 +169,80 @@ class CanonAIStudioApp(ctk.CTk):
             hover_color="#2563EB",
             height=40
         )
-        self.btn_stage2.grid(row=11, column=0, padx=20, pady=(0, 20), sticky="ew")
+        self.btn_stage2.grid(row=14, column=0, padx=20, pady=(0, 20), sticky="ew")
 
     def _build_main_area(self):
-        """Khu vực hiển thị tab và kết quả phân tích"""
-        self.tabview = ctk.CTkTabview(self, corner_radius=8)
-        self.tabview.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
+        """Khu vực hiển thị chính: Bảng danh sách bên trái + Khung Preview bên phải"""
+        self.main_container = ctk.CTkFrame(self, corner_radius=8)
+        self.main_container.grid(row=0, column=1, padx=15, pady=15, sticky="nsew")
+        self.main_container.grid_columnconfigure(0, weight=3)
+        self.main_container.grid_columnconfigure(1, weight=2)
+        self.main_container.grid_rowconfigure(0, weight=1)
 
-        self.tab_photos = self.tabview.add("📊 Danh Sách Ảnh & Điểm Số")
-        self.tab_report = self.tabview.add("📄 Xem Báo Cáo Markdown")
+        # ---------------- KHUNG TRÁI: DANH SÁCH ÁNH (TREEVIEW/TABLE) ----------------
+        self.left_frame = ctk.CTkFrame(self.main_container, corner_radius=6)
+        self.left_frame.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
+        self.left_frame.grid_rowconfigure(1, weight=1)
+        self.left_frame.grid_columnconfigure(0, weight=1)
 
-        # Tab 1: Khung danh sách ảnh
-        self.tab_photos.grid_rowconfigure(0, weight=1)
-        self.tab_photos.grid_columnconfigure(0, weight=1)
+        title_list = ctk.CTkLabel(self.left_frame, text="📊 Danh Sách Ảnh & Trạng Thái Tuyển Chọn", font=ctk.CTkFont(size=15, weight="bold"))
+        title_list.grid(row=0, column=0, padx=10, pady=10, sticky="w")
 
-        self.photo_textbox = ctk.CTkTextbox(self.tab_photos, font=ctk.CTkFont(family="Consolas", size=13))
-        self.photo_textbox.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
-        self.photo_textbox.insert("1.0", "💡 Bấm nút '[Stage 1] Lọc Kỹ Thuật' để bắt đầu quét và phân tích ma trận điểm ảnh thực tế...\n")
+        # Tạo bảng Treeview hiển thị dữ liệu đẹp mắt
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("Treeview", background="#1E1E24", foreground="#FFFFFF", fieldbackground="#1E1E24", rowheight=30)
+        style.configure("Treeview.Heading", background="#2D2D38", foreground="#10B981", font=("Segoe UI", 10, "bold"))
+        style.map("Treeview", background=[("selected", "#059669")])
 
-        # Tab 2: Khung xem báo cáo
-        self.tab_report.grid_rowconfigure(0, weight=1)
-        self.tab_report.grid_columnconfigure(0, weight=1)
+        columns = ("STT", "TênFile", "TrạngThái", "NétLaplacian", "EXIF", "Sao")
+        self.tree = ttk.Treeview(self.left_frame, columns=columns, show="headings", selectmode="browse")
 
-        self.report_textbox = ctk.CTkTextbox(self.tab_report, font=ctk.CTkFont(family="Consolas", size=13))
-        self.report_textbox.grid(row=0, column=0, sticky="nsew", padx=5, pady=5)
-        self.report_textbox.insert("1.0", "📄 Chưa có báo cáo nào được khởi tạo. Hãy thực thi Stage 1 hoặc Stage 2.\n")
+        self.tree.heading("STT", text="STT")
+        self.tree.heading("TênFile", text="Tên Tập Tin")
+        self.tree.heading("TrạngThái", text="Trạng Thái Chọn")
+        self.tree.heading("NétLaplacian", text="Độ Nét")
+        self.tree.heading("EXIF", text="Khẩu / Tốc / ISO")
+        self.tree.heading("Sao", text="Đánh Giá")
+
+        self.tree.column("STT", width=40, anchor="center")
+        self.tree.column("TênFile", width=110, anchor="w")
+        self.tree.column("TrạngThái", width=120, anchor="center")
+        self.tree.column("NétLaplacian", width=70, anchor="center")
+        self.tree.column("EXIF", width=150, anchor="w")
+        self.tree.column("Sao", width=70, anchor="center")
+
+        scrollbar = ttk.Scrollbar(self.left_frame, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+
+        self.tree.grid(row=1, column=0, sticky="nsew", padx=(10, 0), pady=10)
+        scrollbar.grid(row=1, column=1, sticky="ns", padx=(0, 10), pady=10)
+
+        # Lắng nghe sự kiện chọn dòng ảnh để xem trước Preview
+        self.tree.bind("<<TreeviewSelect>>", self._on_photo_selected)
+
+        # ---------------- KHUNG PHẢI: LIVE PHOTO PREVIEW & DETAILS ----------------
+        self.right_frame = ctk.CTkFrame(self.main_container, corner_radius=6)
+        self.right_frame.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
+        self.right_frame.grid_rowconfigure(1, weight=1)
+        self.right_frame.grid_columnconfigure(0, weight=1)
+
+        title_preview = ctk.CTkLabel(self.right_frame, text="🖼️ Xem Trước & Chi Tiết AI", font=ctk.CTkFont(size=15, weight="bold"))
+        title_preview.grid(row=0, column=0, padx=10, pady=10, sticky="w")
+
+        # Khung chứa ảnh Preview
+        self.image_container = ctk.CTkFrame(self.right_frame, fg_color="#121216", height=280)
+        self.image_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=5)
+        self.image_container.grid_rowconfigure(0, weight=1)
+        self.image_container.grid_columnconfigure(0, weight=1)
+
+        self.preview_label = ctk.CTkLabel(self.image_container, text="👉 Chọn một bức ảnh bên trái để xem trước", text_color="gray")
+        self.preview_label.grid(row=0, column=0, padx=10, pady=10)
+
+        # Khung Text chứa thông số chi tiết & YOLOv8
+        self.details_textbox = ctk.CTkTextbox(self.right_frame, font=ctk.CTkFont(family="Consolas", size=12))
+        self.details_textbox.grid(row=2, column=0, sticky="nsew", padx=10, pady=(5, 10))
+        self.details_textbox.insert("1.0", "💡 Chọn bức ảnh bất kỳ để hiển thị thông số EXIF Canon và nhãn nhận diện AI YOLOv8 Nano...\n")
 
     def _build_statusbar(self):
         """Thanh trạng thái bên dưới"""
@@ -174,6 +257,10 @@ class CanonAIStudioApp(ctk.CTk):
         self.progressbar.grid(row=0, column=1, padx=15, pady=5, sticky="e")
         self.progressbar.set(0)
 
+    def _initial_load(self):
+        """Nạp danh sách ảnh ban đầu khi khởi động app"""
+        self._load_photos_list()
+
     def _browse_directory(self):
         """Mở hộp thoại chọn thư mục Windows"""
         chosen = filedialog.askdirectory(initialdir=self.selected_dir)
@@ -181,7 +268,134 @@ class CanonAIStudioApp(ctk.CTk):
             self.selected_dir = chosen
             self.dir_entry.delete(0, tk.END)
             self.dir_entry.insert(0, chosen)
-            self.status_label.configure(text=f"Đã chọn thư mục: {chosen}")
+            self._load_photos_list()
+
+    def _load_photos_list(self):
+        """Quét và tải danh sách ảnh trong thư mục kèm kiểm tra trạng thái tuyển chọn"""
+        target_dir = self.dir_entry.get().strip()
+        if not os.path.exists(target_dir):
+            return
+
+        folder_name = os.path.basename(target_dir.rstrip("/\\"))
+        pairs = scan_photo_pairs(target_dir)
+
+        self.photos_data = []
+        for idx, pair in enumerate(pairs):
+            status = check_photo_selection_status(pair["baseName"], folder_name)
+            self.photos_data.append({
+                "stt": idx + 1,
+                "baseName": pair["baseName"],
+                "status": status,
+                "pair": pair,
+                "analysis": None
+            })
+
+        self._populate_treeview()
+        self.status_label.configure(text=f"📁 Đã quét {len(pairs)} bộ ảnh trong thư mục '{folder_name}'.")
+
+    def _populate_treeview(self):
+        """Đổ dữ liệu vào bảng Treeview"""
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+
+        filter_val = self.filter_status_val.get()
+
+        for photo in self.photos_data:
+            status = photo["status"]
+
+            # Lọc theo bộ lọc dropdown
+            if "AISelect" in filter_val and "AISelect" not in status:
+                continue
+            if "ImageSelected" in filter_val and "ImageSelected" not in status:
+                continue
+            if "Chưa chọn" in filter_val and "Chưa chọn" not in status:
+                continue
+
+            analysis = photo["analysis"]
+            if analysis:
+                sharpness = analysis.get("sharpnessScore", 0)
+                exif = analysis.get("exif", {})
+                exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
+                stars = "★" * analysis.get("stars", 3)
+            else:
+                sharpness = "-"
+                exif_str = "Chưa phân tích"
+                stars = "-"
+
+            self.tree.insert("", tk.END, values=(
+                photo["stt"],
+                f"{photo['baseName']}.JPG",
+                status,
+                sharpness,
+                exif_str,
+                stars
+            ), tags=(photo["baseName"],))
+
+    def _apply_filter(self, choice):
+        """Áp dụng bộ lọc trạng thái"""
+        self._populate_treeview()
+
+    def _on_photo_selected(self, event):
+        """Xử lý khi người dùng click chọn 1 ảnh trong bảng"""
+        selected_items = self.tree.selection()
+        if not selected_items:
+            return
+
+        item = self.tree.item(selected_items[0])
+        values = item["values"]
+        if not values:
+            return
+
+        base_name = os.path.splitext(str(values[1]))[0]
+
+        # Tìm photo record
+        photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
+        if not photo_record:
+            return
+
+        jpg_path = photo_record["pair"]["jpgPath"]
+        if os.path.exists(jpg_path):
+            self._render_image_preview(jpg_path)
+
+        # Nếu chưa phân tích, phân tích nhanh ảnh được chọn
+        if photo_record["analysis"] is None and os.path.exists(jpg_path):
+            photo_record["analysis"] = analyze_photo(jpg_path)
+
+        self._render_details_info(photo_record, jpg_path)
+
+    def _render_image_preview(self, image_path):
+        """Tải và hiển thị ảnh phóng to Thumbnail sắc nét"""
+        try:
+            pil_img = Image.open(image_path)
+            pil_img.thumbnail((360, 250))
+            
+            ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
+            self.preview_label.configure(image=ctk_img, text="")
+            self.current_preview_image = ctk_img
+        except Exception as e:
+            self.preview_label.configure(image=None, text=f"❌ Không thể tải ảnh: {e}")
+
+    def _render_details_info(self, photo_record, jpg_path):
+        """Hiển thị chi tiết thông số EXIF & Phân tích YOLOv8"""
+        target_dir = self.dir_entry.get().strip()
+        folder_name = os.path.basename(target_dir.rstrip("/\\"))
+        
+        critique = generate_dynamic_visual_critique(jpg_path, photo_record["analysis"])
+        
+        detail_lines = [
+            f"📸 TẬP TIN: {photo_record['baseName']}.JPG (.CR2)",
+            f"🏷️ TRẠNG THÁI: {photo_record['status']}",
+            f"--------------------------------------------------",
+            f"🎯 THỂ LOẠI: {critique.get('category')}",
+            f"🤖 CHỦ THỂ (YOLOv8): {critique.get('title')}",
+            f"📐 BỐ CỤC: {critique.get('composition')}",
+            f"💡 ÁNH SÁNG: {critique.get('lighting')}",
+            f"--------------------------------------------------",
+            f"📄 LÝ DO CHỌN: {critique.get('reason')}"
+        ]
+
+        self.details_textbox.delete("1.0", tk.END)
+        self.details_textbox.insert("1.0", "\n".join(detail_lines))
 
     def _set_ui_processing(self, processing=True, status_msg=""):
         """Khóa/Mở khóa nút bấm khi đang xử lý"""
@@ -198,10 +412,10 @@ class CanonAIStudioApp(ctk.CTk):
             self.progressbar.set(1.0)
 
     def _run_stage1(self):
-        """Chạy Stage 1 trong Thread riêng để GUI không bị treo"""
+        """Chạy Stage 1 trong Thread riêng"""
         if self.is_processing:
             return
-        
+
         target_dir = self.dir_entry.get().strip()
         if not os.path.exists(target_dir):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
@@ -218,7 +432,7 @@ class CanonAIStudioApp(ctk.CTk):
 
             pairs = scan_photo_pairs(input_dir)
             if not pairs:
-                self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!", ""))
+                self.after(0, lambda: self._finish_worker("❌ Không tìm thấy file JPG/CR2 nào!"))
                 return
 
             analyzed = []
@@ -229,38 +443,19 @@ class CanonAIStudioApp(ctk.CTk):
             dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
             exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run)
 
-            # Tạo text hiển thị kết quả
-            output_lines = [
-                f"✅ HOÀN THÀNH STAGE 1 (COMPUTER VISION CORE)",
-                f"----------------------------------------------------------------",
-                f"📁 Thư mục ảnh nguồn: {input_dir}",
-                f"📁 Thư mục xuất: {exported['outputDir']}",
-                f"⚡ Chế độ: {'MÔ PHỎNG (Dry-Run)' if dry_run else 'THỰC THI THỰC TẾ'}",
-                f"📊 Tổng số bộ ảnh: {len(pairs)} | Best Shots được chọn: {len(exported['selectedPhotos'])}",
-                f"----------------------------------------------------------------\n",
-                f"| STT | Tên Tập Tin | Laplacian Nét | EXIF (Khẩu/Tốc/ISO) | Bố Cục | Đánh Giá |",
-                f"|:---:|:---|:---:|:---|:---|:---:|"
-            ]
+            # Cập nhật lại dữ liệu phân tích
+            folder_name = os.path.basename(input_dir.rstrip("/\\"))
+            for photo in self.photos_data:
+                matching_res = next((a for a in analyzed if a["fileName"] == f"{photo['baseName']}.JPG"), None)
+                if matching_res:
+                    photo["analysis"] = matching_res
+                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            for idx, p in enumerate(exported["selectedPhotos"]):
-                exif = p.get("exif", {})
-                exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
-                stars_str = "★" * p.get("stars", 3)
-                output_lines.append(f"| {idx + 1} | {p['fileName']} | {p['sharpnessScore']} | {exif_str} | {p.get('composition', {}).get('style')} | {stars_str} |")
-
-            result_text = "\n".join(output_lines)
-
-            # Đọc báo cáo Markdown
-            report_text = ""
-            if os.path.exists(exported["reportPath"]):
-                with open(exported["reportPath"], "r", encoding="utf-8") as f:
-                    report_text = f.read()
-
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1!", result_text, report_text))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1!"))
 
         except Exception as e:
             err_msg = str(e)
-            self.after(0, lambda: self._finish_worker(f"❌ Lỗi thực thi Stage 1: {err_msg}", f"Lỗi: {err_msg}"))
+            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 1: {err_msg}"))
 
     def _run_stage2(self):
         """Chạy Stage 2 trong Thread riêng"""
@@ -270,46 +465,27 @@ class CanonAIStudioApp(ctk.CTk):
         target_dir = self.dir_entry.get().strip()
         folder_name = os.path.basename(target_dir.rstrip("/\\"))
 
-        self._set_ui_processing(True, f"⏳ Đang chạy Stage 2: AI YOLOv8 Nano đọc ảnh '{folder_name}'...")
+        self._set_ui_processing(True, f"⏳ Đang chạy Stage 2: AI YOLOv8 Nano phân tích '{folder_name}'...")
         threading.Thread(target=self._worker_stage2, args=(folder_name,), daemon=True).start()
 
     def _worker_stage2(self, folder_name):
         try:
             res = process_ai_selection(folder_name)
 
-            output_lines = [
-                f"🎨 HOÀN THÀNH STAGE 2 (AI VISION YOLOv8 NANO CORE)",
-                f"----------------------------------------------------------------",
-                f"📁 Thư mục ảnh: {folder_name}",
-                f"📁 Thư mục xuất AISelect: {res['aiSelectDir']}",
-                f"📊 Tổng số tác phẩm tuyển chọn: {res['count']} bức ảnh",
-                f"📄 Báo cáo ghi chú nghệ thuật: {res['reportPath']}",
-                f"----------------------------------------------------------------"
-            ]
+            # Cập nhật trạng thái
+            for photo in self.photos_data:
+                photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            report_text = ""
-            if os.path.exists(res["reportPath"]):
-                with open(res["reportPath"], "r", encoding="utf-8") as f:
-                    report_text = f.read()
-
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 2 AISelect!", "\n".join(output_lines), report_text))
+            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 2 AISelect!"))
 
         except Exception as e:
             err_msg = str(e)
-            self.after(0, lambda: self._finish_worker(f"❌ Lỗi thực thi Stage 2: {err_msg}", f"Lỗi: {err_msg}"))
+            self.after(0, lambda: self._finish_worker(f"❌ Lỗi Stage 2: {err_msg}"))
 
-    def _finish_worker(self, status_msg, result_text, report_text=""):
+    def _finish_worker(self, status_msg):
         """Cập nhật giao diện sau khi worker hoàn thành"""
         self._set_ui_processing(False, status_msg)
-        
-        if result_text:
-            self.photo_textbox.delete("1.0", tk.END)
-            self.photo_textbox.insert("1.0", result_text)
-            self.tabview.set("📊 Danh Sách Ảnh & Điểm Số")
-
-        if report_text:
-            self.report_textbox.delete("1.0", tk.END)
-            self.report_textbox.insert("1.0", report_text)
+        self._populate_treeview()
 
 if __name__ == "__main__":
     app = CanonAIStudioApp()
