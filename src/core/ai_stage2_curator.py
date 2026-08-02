@@ -1,5 +1,5 @@
 """
-src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Real-time Progress Callback
+src/core/ai_stage2_curator.py - Lõi phân tích nghệ thuật Stage 2 với YOLOv8 Nano & Phê Bình Đa Tiêu Chí Chuyên Sâu
 """
 
 import os
@@ -48,7 +48,7 @@ def detect_ai_objects(file_path):
         return []
 
 def generate_dynamic_visual_critique(file_path, analysis=None):
-    """Phân tích đặc tính thị giác thực tế của bức ảnh kết hợp AI YOLOv8 Nano"""
+    """Phân tích đặc tính thị giác thực tế đa tiêu chí của bức ảnh kết hợp AI YOLOv8 Nano"""
     if analysis is None:
         analysis = analyze_photo(file_path)
 
@@ -58,6 +58,10 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     exif = analysis.get("exif", {})
     avg_lum = analysis.get("avgBrightness", 128)
     exp_status = analysis.get("exposureStatus", "NORMAL")
+    tqi = analysis.get("tqi", 70)
+    bokeh = analysis.get("bokehAnalysis", {})
+    noise = analysis.get("noiseAnalysis", {})
+    color = analysis.get("colorAnalysis", {})
 
     detected_objects = detect_ai_objects(file_path)
     
@@ -72,19 +76,24 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
         title = f"Tác phẩm cận cảnh nghệ thuật ({base_name})"
         ai_note = "AI phân tích bố cục & dải màu phát hiện không gian góc chụp nghệ thuật tĩnh vật."
 
+    # 2. Đánh giá Ánh sáng & Sắc màu
+    tone_str = "tông màu ấm nắng rực rỡ" if color.get("toneStatus") == "WARM_TONE" else "tông màu mát dịu"
     if avg_lum < 50:
-        lighting = f"Ánh sáng Low-Key ven (Rim lighting) nổi bật chi tiết trên nền tối (Độ sáng: {avg_lum:.1f}/255)."
+        lighting = f"Ánh sáng Low-Key ven (Rim lighting) nổi bật chi tiết trên nền tối ({tone_str})."
     elif avg_lum > 160:
-        lighting = f"Ánh sáng High-Key chan hòa, dải tương phản rộng (Độ sáng: {avg_lum:.1f}/255)."
+        lighting = f"Ánh sáng High-Key chan hòa, dải tương phản rộng ({tone_str})."
     else:
-        lighting = f"Ánh sáng tự nhiên phân bổ hài hòa, phơi sáng chuẩn (Độ sáng: {avg_lum:.1f}/255)."
+        lighting = f"Ánh sáng tự nhiên phân bổ hài hòa, phơi sáng chuẩn ({tone_str})."
 
+    # 3. Đánh giá Bố cục & Bokeh
     style_desc = comp.get("description", "Bố cục phân bổ hài hòa")
-    composition = f"{style_desc} (Kiểu: {comp.get('style', 'NATURAL')})."
+    bokeh_desc = bokeh.get("description", "Độ sâu trường ảnh vừa phải")
+    composition = f"{style_desc} kết hợp {bokeh_desc} (Kiểu: {comp.get('style', 'NATURAL')})."
 
+    # 4. Lý do tuyển chọn
     reason = (
-        f"{ai_note} Đạt độ nét Laplacian: {sharpness} với phơi sáng {exp_status}. "
-        f"Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
+        f"{ai_note} Đạt chỉ số chất lượng TQI: {tqi}/100 với độ nét Laplacian: {sharpness}. "
+        f"{noise.get('description', '')}. Thông số chụp Canon: {exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}."
     )
 
     return {
@@ -115,7 +124,6 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
                 critique = generate_dynamic_visual_critique(file_path)
                 ai_selections.append(critique)
 
-                # Gọi callback cập nhật ảnh đang xử lý realtime trên GUI
                 if progress_callback:
                     progress_callback(idx + 1, total_files, file_path, critique)
 
@@ -149,7 +157,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
     report_lines = [
-        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2 - YOLOv8 Nano Core)",
+        "# Báo Cáo Phân Tích & Ghi Chú Tuyển Chọn Nghệ Thuật (AISelect Stage 2 - Deep Critique Core)",
         "",
         f"**Thư mục ảnh chụp**: `{folder_name}`",
         f"**Thời gian AI YOLOv8 phân tích trực tiếp**: {now_str}",
@@ -163,11 +171,14 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
 
     for idx, item in enumerate(ai_selections):
         objs_str = ", ".join([f"{o['class']} ({o['confidence']}%)" for o in item.get('detectedObjects', [])]) or "Góc nghệ thuật tĩnh vật"
+        analysis = item.get("analysis", {})
+        tqi = analysis.get("tqi", 70)
+
         report_lines.extend([
-            f"### 📸 {idx + 1}. `{item['baseName']}` - {item['title']}",
+            f"### 📸 {idx + 1}. `{item['baseName']}` - {item['title']} (TQI: {tqi}/100)",
             f"- **Thể loại**: {item['category']}",
             f"- **Chủ thể phát hiện (YOLOv8)**: {objs_str}",
-            f"- **Đánh giá Bố cục**: {item['composition']}",
+            f"- **Đánh giá Bố cục & DoF**: {item['composition']}",
             f"- **Ánh sáng & Màu sắc**: {item['lighting']}",
             f"- **Lý do tuyển chọn**: {item['reason']}",
             f"- **Cặp file lưu trữ**: `{item['baseName']}.CR2` + `{item['baseName']}.JPG`",
@@ -176,7 +187,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
 
     report_lines.extend([
         "---",
-        "*Báo cáo được khởi tạo tự động bởi Antigravity AI Vision Agent (Giai đoạn 2 - YOLOv8 Nano Core)*",
+        "*Báo cáo được khởi tạo tự động bởi Antigravity AI Vision Agent (Giai đoạn 2 - Deep Critique Core)*",
         ""
     ])
 

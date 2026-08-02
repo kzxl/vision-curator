@@ -1,5 +1,6 @@
 """
-src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật ảnh (Độ nét Laplacian, Nét điểm nhấn, Phơi sáng, Bố cục & EXIF RAW)
+src/core/photo_analyzer.py - Lõi phân tích chất lượng kỹ thuật ảnh đa tiêu chí chuyên sâu (Deep Technical Analysis Engine)
+Tiêu chí: Laplacian Sharpness, Focal Focus, Noise ISO, Bokeh DOF, Color Saturation & Tone, Clipping, EXIF & TQI (0-100).
 """
 
 import os
@@ -75,6 +76,154 @@ def detect_subject_focal_sharpness(gray_img):
         "focalSharpness": round(avg_focal_sharpness, 1)
     }
 
+def estimate_noise_level(gray_img):
+    """1. Ước tính độ nhiễu ISO / Hạt nhiễu (ISO Noise & Grain Estimation)"""
+    if gray_img is None or gray_img.size == 0:
+        return {"noiseVal": 0.0, "noiseStatus": "CLEAN", "description": "Ảnh mịn màng"}
+
+    blurred = cv2.GaussianBlur(gray_img, (5, 5), 0)
+    noise_diff = cv2.absdiff(gray_img, blurred)
+    noise_val = float(np.std(noise_diff))
+
+    status = "CLEAN"
+    desc = "Ảnh mịn màng, noise rất thấp"
+    if noise_val > 7.5:
+        status = "HIGH_NOISE"
+        desc = "Nhiễu ISO hạt nặng (High Grain Noise)"
+    elif noise_val > 4.5:
+        status = "MODERATE_NOISE"
+        desc = "Nhiễu hạt vừa phải (Moderate Noise)"
+
+    return {
+        "noiseVal": round(noise_val, 2),
+        "noiseStatus": status,
+        "description": desc
+    }
+
+def estimate_bokeh_and_dof(gray_img, focal_sharpness):
+    """2. Phân tích độ xóa phông Bokeh & Độ sâu trường ảnh (Depth of Field)"""
+    height, width = gray_img.shape
+    b_h = max(20, height // 6)
+    b_w = max(20, width // 6)
+
+    # Lấy 4 góc viền phông nền
+    top_edge = gray_img[0:b_h, :]
+    bottom_edge = gray_img[height - b_h:height, :]
+    border_var = float((cv2.Laplacian(top_edge, cv2.CV_64F).var() + cv2.Laplacian(bottom_edge, cv2.CV_64F).var()) / 2.0)
+
+    dof_style = "BALANCED_DOF"
+    dof_desc = "Độ sâu trường ảnh vừa phải"
+
+    if focal_sharpness > 50 and border_var < (focal_sharpness * 0.45):
+        dof_style = "CREAMY_BOKEH"
+        dof_desc = "Xóa phông ảo diệu 3D (Creamy Bokeh), nổi bật chủ thể"
+    elif border_var > (focal_sharpness * 0.75):
+        dof_style = "DEEP_DOF"
+        dof_desc = "Độ sâu trường ảnh rộng, nét toàn dải phông nền (Deep DOF)"
+
+    return {
+        "borderSharpness": round(border_var, 1),
+        "dofStyle": dof_style,
+        "description": dof_desc
+    }
+
+def analyze_clipping_and_range(gray_img):
+    """3. Phân tích Cháy sáng / Tối om chi tiết (Clipping Analysis)"""
+    total_pixels = float(gray_img.size)
+    highlight_clipped = (np.count_nonzero(gray_img >= 250) / total_pixels) * 100.0
+    shadow_clipped = (np.count_nonzero(gray_img <= 5) / total_pixels) * 100.0
+
+    p5 = np.percentile(gray_img, 5)
+    p95 = np.percentile(gray_img, 95)
+    dynamic_range = round(float(p95 - p5), 1)
+
+    clip_status = "BALANCED_RANGE"
+    desc = "Dải sáng hài hòa, giữ trọn chi tiết"
+
+    if highlight_clipped > 1.5 and shadow_clipped > 2.0:
+        clip_status = "EXTREME_CLIPPING"
+        desc = "Tương phản quá gắt, cháy sáng & mất chi tiết vùng tối"
+    elif highlight_clipped > 1.5:
+        clip_status = "HIGHLIGHT_CLIPPED"
+        desc = "Cháy sáng vùng Highlight (>1.5%)"
+    elif shadow_clipped > 2.0:
+        clip_status = "SHADOW_CLIPPED"
+        desc = "Mất chi tiết vùng Shadow đen (>2.0%)"
+
+    return {
+        "dynamicRange": dynamic_range,
+        "highlightClippedPct": round(highlight_clipped, 1),
+        "shadowClippedPct": round(shadow_clipped, 1),
+        "clipStatus": clip_status,
+        "description": desc
+    }
+
+def analyze_color_saturation_and_tone(img):
+    """4. Phân tích sắc màu & nhiệt độ màu (Color Saturation & Warm/Cool Tone)"""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    sat_mean = float(np.mean(hsv[:, :, 1]))
+
+    b, g, r = cv2.split(img)
+    mean_r = float(np.mean(r))
+    mean_b = float(np.mean(b))
+    tone_diff = mean_r - mean_b
+
+    sat_status = "BALANCED_SAT"
+    if sat_mean > 120:
+        sat_status = "VIBRANT"
+    elif sat_mean < 45:
+        sat_status = "MUTED"
+
+    tone_status = "NEUTRAL_TONE"
+    if tone_diff > 12:
+        tone_status = "WARM_TONE"
+    elif tone_diff < -12:
+        tone_status = "COOL_TONE"
+
+    return {
+        "saturationVal": round(sat_mean, 1),
+        "satStatus": sat_status,
+        "toneStatus": tone_status,
+        "toneDiff": round(tone_diff, 1)
+    }
+
+def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info):
+    """5. Tính Chỉ Số Chất Lượng Kỹ Thuật Tổng Hợp TQI (Technical Quality Index 0 - 100)"""
+    tqi = 70.0
+
+    # Trọng số độ nét (30%)
+    eff_sharp = max(sharpness, focal_sharpness)
+    if eff_sharp > 120:
+        tqi += 15.0
+    elif eff_sharp > 60:
+        tqi += 8.0
+    elif eff_sharp < 40:
+        tqi -= 25.0
+
+    # Trọng số phơi sáng (20%)
+    if exposure_status == "NORMAL":
+        tqi += 10.0
+    else:
+        tqi -= 15.0
+
+    # Trọng số Clipping (15%)
+    if clipping_info["clipStatus"] == "BALANCED_RANGE":
+        tqi += 5.0
+    else:
+        tqi -= 10.0
+
+    # Trọng số Noise (15%)
+    if noise_info["noiseStatus"] == "CLEAN":
+        tqi += 5.0
+    elif noise_info["noiseStatus"] == "HIGH_NOISE":
+        tqi -= 10.0
+
+    # Trọng số Bokeh (10%)
+    if bokeh_info["dofStyle"] == "CREAMY_BOKEH":
+        tqi += 5.0
+
+    return max(0, min(100, int(round(tqi))))
+
 def analyze_composition(gray_img):
     """Phân tích bố cục dựa trên lưới 3x3 ma trận pixel thực sự."""
     height, width = gray_img.shape
@@ -122,7 +271,7 @@ def analyze_composition(gray_img):
     }
 
 def analyze_photo(file_path):
-    """Phân tích chi tiết chuyên sâu chất lượng ảnh JPG/CR2"""
+    """Phân tích chi tiết chuyên sâu đa tiêu chí cho bức ảnh Canon 5D M2"""
     file_name = os.path.basename(file_path)
     file_size = os.path.getsize(file_path)
 
@@ -132,6 +281,7 @@ def analyze_photo(file_path):
             "fileName": file_name,
             "filePath": file_path,
             "fileSize": file_size,
+            "tqi": 0,
             "avgBrightness": 0,
             "sharpnessScore": 0,
             "exposureStatus": "ERROR",
@@ -140,6 +290,10 @@ def analyze_photo(file_path):
             "isQualityPass": False,
             "overallScore": 0,
             "focalAnalysis": {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0},
+            "noiseAnalysis": {"noiseVal": 0, "noiseStatus": "UNKNOWN", "description": "Lỗi"},
+            "bokehAnalysis": {"borderSharpness": 0, "dofStyle": "UNKNOWN", "description": "Lỗi"},
+            "clippingAnalysis": {"dynamicRange": 0, "clipStatus": "UNKNOWN", "description": "Lỗi"},
+            "colorAnalysis": {"saturationVal": 0, "satStatus": "UNKNOWN", "toneStatus": "UNKNOWN"},
             "exif": {"camera": "Canon EOS 5D Mark II", "iso": "N/A", "aperture": "N/A", "shutterSpeed": "N/A", "focalLength": "N/A"},
             "composition": {"style": "UNKNOWN", "description": "Không thể đọc file ảnh", "compositionScore": 0}
         }
@@ -149,13 +303,12 @@ def analyze_photo(file_path):
     sharpness_score = round(laplacian_var, 1)
 
     focal_analysis = detect_subject_focal_sharpness(gray)
+    noise_analysis = estimate_noise_level(gray)
+    bokeh_analysis = estimate_bokeh_and_dof(gray, max(sharpness_score, focal_analysis["focalSharpness"]))
+    clipping_analysis = analyze_clipping_and_range(gray)
+    color_analysis = analyze_color_saturation_and_tone(img)
 
     avg_brightness = float(np.mean(gray))
-    std_dev = float(np.std(gray))
-
-    p5 = np.percentile(gray, 5)
-    p95 = np.percentile(gray, 95)
-    dynamic_range = round(float(p95 - p5), 1)
 
     exposure_status = "NORMAL"
     if avg_brightness < 60:
@@ -174,29 +327,39 @@ def analyze_photo(file_path):
     composition = analyze_composition(gray)
     exif_info = get_exif_info(file_path)
 
+    # Tính TQI (0 - 100)
+    tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis)
+
     normalized_sharpness = min(200.0, effective_sharpness)
     overall_score = round(normalized_sharpness * 0.6 + composition["compositionScore"] * 0.4, 1)
 
     stars = 3
-    if sharpness_status == "SHARP" and exposure_status == "NORMAL":
-        stars = 5 if overall_score >= 130 else 4
+    if tqi >= 80:
+        stars = 5
+    elif tqi >= 65:
+        stars = 4
+    elif tqi >= 50:
+        stars = 3
     elif sharpness_status == "BLURRY":
         stars = 1
-    elif exposure_status != "NORMAL":
+    else:
         stars = 2
 
     return {
         "fileName": file_name,
         "filePath": file_path,
         "fileSize": file_size,
+        "tqi": tqi,
         "avgBrightness": round(avg_brightness, 1),
-        "stdDev": round(std_dev, 1),
         "sharpnessScore": sharpness_score,
         "effectiveSharpness": round(effective_sharpness, 1),
-        "dynamicRange": dynamic_range,
         "exposureStatus": exposure_status,
         "sharpnessStatus": sharpness_status,
         "focalAnalysis": focal_analysis,
+        "noiseAnalysis": noise_analysis,
+        "bokehAnalysis": bokeh_analysis,
+        "clippingAnalysis": clipping_analysis,
+        "colorAnalysis": color_analysis,
         "exif": exif_info,
         "composition": composition,
         "overallScore": overall_score,

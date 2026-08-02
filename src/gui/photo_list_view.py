@@ -1,5 +1,5 @@
 """
-src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview & Badge trạng thái
+src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview, TQI (0-100) & Badge trạng thái
 """
 
 import tkinter as tk
@@ -16,7 +16,7 @@ class PhotoListView(ctk.CTkFrame):
 
         title_list = ctk.CTkLabel(
             self, 
-            text="📊 Danh Sách Ảnh & Trạng Thái Tuyển Chọn", 
+            text="📊 Danh Sách Ảnh & Chỉ Số Kỹ Thuật TQI (0-100)", 
             font=ctk.CTkFont(size=15, weight="bold")
         )
         title_list.grid(row=0, column=0, padx=10, pady=10, sticky="w")
@@ -28,22 +28,24 @@ class PhotoListView(ctk.CTkFrame):
         style.configure("Treeview.Heading", background="#2D2D38", foreground="#10B981", font=("Segoe UI", 10, "bold"))
         style.map("Treeview", background=[("selected", "#059669")])
 
-        columns = ("STT", "TênFile", "TrạngThái", "NétLaplacian", "EXIF", "Sao")
+        columns = ("STT", "TênFile", "TrạngThái", "TQI", "ĐộNét", "EXIF", "Sao")
         self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="browse")
 
         self.tree.heading("STT", text="STT")
         self.tree.heading("TênFile", text="Tên Tập Tin")
         self.tree.heading("TrạngThái", text="Trạng Thái Chọn")
-        self.tree.heading("NétLaplacian", text="Độ Nét")
+        self.tree.heading("TQI", text="TQI (0-100)")
+        self.tree.heading("ĐộNét", text="Độ Nét Focal")
         self.tree.heading("EXIF", text="Khẩu / Tốc / ISO")
         self.tree.heading("Sao", text="Đánh Giá")
 
-        self.tree.column("STT", width=40, anchor="center")
+        self.tree.column("STT", width=35, anchor="center")
         self.tree.column("TênFile", width=110, anchor="w")
-        self.tree.column("TrạngThái", width=120, anchor="center")
-        self.tree.column("NétLaplacian", width=70, anchor="center")
-        self.tree.column("EXIF", width=150, anchor="w")
-        self.tree.column("Sao", width=70, anchor="center")
+        self.tree.column("TrạngThái", width=110, anchor="center")
+        self.tree.column("TQI", width=75, anchor="center")
+        self.tree.column("ĐộNét", width=70, anchor="center")
+        self.tree.column("EXIF", width=145, anchor="w")
+        self.tree.column("Sao", width=65, anchor="center")
 
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -80,11 +82,13 @@ class PhotoListView(ctk.CTkFrame):
 
             analysis = photo.get("analysis")
             if analysis:
-                sharpness = analysis.get("sharpnessScore", 0)
+                tqi = f"{analysis.get('tqi', 70)}/100"
+                sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
                 exif = analysis.get("exif", {})
                 exif_str = f"{exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}"
                 stars = "★" * analysis.get("stars", 3)
             else:
+                tqi = "-"
                 sharpness = "-"
                 exif_str = "Chưa phân tích"
                 stars = "-"
@@ -93,6 +97,7 @@ class PhotoListView(ctk.CTkFrame):
                 photo["stt"],
                 f"{photo['baseName']}.JPG",
                 status,
+                tqi,
                 sharpness,
                 exif_str,
                 stars

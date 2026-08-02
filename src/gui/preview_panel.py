@@ -1,5 +1,5 @@
 """
-src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview) & Hiển thị ảnh đang xử lý realtime
+src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview) & Đánh giá Đa Tiêu Chí Chuyên Sâu Realtime
 """
 
 import os
@@ -37,7 +37,7 @@ class PreviewPanel(ctk.CTkFrame):
         # Khung Text chứa thông số chi tiết & YOLOv8
         self.details_textbox = ctk.CTkTextbox(self, font=ctk.CTkFont(family="Consolas", size=12))
         self.details_textbox.grid(row=2, column=0, sticky="nsew", padx=10, pady=(5, 10))
-        self.details_textbox.insert("1.0", "💡 Chọn bức ảnh bất kỳ để hiển thị thông số EXIF Canon và nhãn nhận diện AI YOLOv8 Nano...\n")
+        self.details_textbox.insert("1.0", "💡 Chọn bức ảnh bất kỳ để hiển thị chỉ số TQI 0-100, EXIF Canon, Noise, Bokeh & YOLOv8 Nano...\n")
 
         self.current_ctk_image = None
 
@@ -64,14 +64,25 @@ class PreviewPanel(ctk.CTkFrame):
         self.render_image(image_path)
 
         if critique_info:
+            analysis = critique_info.get("analysis", {})
+            tqi = analysis.get("tqi", 70)
+            noise = analysis.get("noiseAnalysis", {})
+            bokeh = analysis.get("bokehAnalysis", {})
+            clip = analysis.get("clippingAnalysis", {})
+            color = analysis.get("colorAnalysis", {})
+
             detail_lines = [
-                f"⚡ ĐANG PHÂN TÍCH REALTIME [{current_idx}/{total_count}]",
+                f"⚡ ĐANG PHÂN TÍCH CHUYÊN SÂU REALTIME [{current_idx}/{total_count}]",
                 f"📸 TẬP TIN: {file_name}",
+                f"🌟 ĐIỂM CHẤT LƯỢNG KỸ THUẬT (TQI): {tqi} / 100 điểm",
                 f"--------------------------------------------------",
                 f"🎯 THỂ LOẠI: {critique_info.get('category')}",
                 f"🤖 CHỦ THỂ (YOLOv8): {critique_info.get('title')}",
+                f"🌸 XÓA PHÔNG (BOKEH/DOF): {bokeh.get('description', 'N/A')}",
+                f"🔊 NHIỄU ISO (NOISE): {noise.get('description', 'N/A')}",
+                f"☀️ CLIPPING & RANGE: {clip.get('description', 'N/A')}",
+                f"🎨 TÔNG MÀU: {color.get('toneStatus', 'N/A')} | Sắc độ: {color.get('satStatus', 'N/A')}",
                 f"📐 BỐ CỤC: {critique_info.get('composition')}",
-                f"💡 ÁNH SÁNG: {critique_info.get('lighting')}",
                 f"--------------------------------------------------",
                 f"📄 LÝ DO CHỌN: {critique_info.get('reason')}"
             ]
