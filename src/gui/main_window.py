@@ -1,9 +1,10 @@
 """
-src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Parallel & Cached Edition)
+src/gui/main_window.py - Cửa sổ chính ứng dụng Desktop App (Canon 5D M2 AI Studio - Safe Delete & Copy/Move Edition)
 """
 
 import os
 import sys
+import shutil
 import threading
 import tkinter as tk
 from tkinter import messagebox
@@ -33,7 +34,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Instant Cached Edition)")
+        self.title("📷 Canon 5D Mark II - AI Photo Curation Studio (Safe Delete & Copy/Move Edition)")
         self.geometry("1280 x 800")
         self.minsize(1080, 720)
 
@@ -68,8 +69,11 @@ class MainWindow(ctk.CTk):
         )
         self.photo_list_view.grid(row=0, column=0, sticky="nsew", padx=10, pady=10)
 
-        # 4. Preview Panel Component (Right Pane - Live Preview & RGB Histogram)
-        self.preview_panel = PreviewPanel(self.main_container)
+        # 4. Preview Panel Component (Right Pane - Live Preview, RGB Histogram & Delete)
+        self.preview_panel = PreviewPanel(
+            self.main_container,
+            on_delete_photo=self._on_delete_photo
+        )
         self.preview_panel.grid(row=0, column=1, sticky="nsew", padx=10, pady=10)
 
         # 5. Status Bar
@@ -125,7 +129,7 @@ class MainWindow(ctk.CTk):
 
         jpg_path = photo_record["pair"]["jpgPath"]
         if os.path.exists(jpg_path):
-            self.preview_panel.render_image(jpg_path)
+            self.preview_panel.render_image(jpg_path, base_name=base_name)
 
         if photo_record["analysis"] is None and os.path.exists(jpg_path):
             photo_record["analysis"] = analyze_photo(jpg_path)
@@ -155,6 +159,43 @@ class MainWindow(ctk.CTk):
         ]
         self.preview_panel.render_details("\n".join(detail_lines))
 
+    def _on_delete_photo(self, base_name):
+        """Xóa an toàn cặp ảnh JPG + CR2 bằng cách chuyển vào TrashQuarantine/"""
+        photo_record = next((p for p in self.photos_data if p["baseName"] == base_name), None)
+        if not photo_record:
+            return
+
+        confirm = messagebox.askyesno(
+            "Xác nhận xóa",
+            f"Bạn có chắc chắn muốn xóa bức ảnh '{base_name}'?\n(Cặp file JPG và CR2 sẽ được chuyển vào thư mục cách ly TrashQuarantine/ để đảm bảo an toàn)."
+        )
+        if not confirm:
+            return
+
+        trash_dir = r"d:\Canon 5D2\TrashQuarantine"
+        trash_jpg = os.path.join(trash_dir, "JPG")
+        trash_raw = os.path.join(trash_dir, "RAW")
+
+        os.makedirs(trash_jpg, exist_ok=True)
+        os.makedirs(trash_raw, exist_ok=True)
+
+        pair = photo_record["pair"]
+        moved_count = 0
+
+        if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
+            shutil.move(pair["jpgPath"], os.path.join(trash_jpg, os.path.basename(pair["jpgPath"])))
+            moved_count += 1
+
+        if pair.get("cr2Path") and os.path.exists(pair["cr2Path"]):
+            shutil.move(pair["cr2Path"], os.path.join(trash_raw, os.path.basename(pair["cr2Path"])))
+            moved_count += 1
+
+        # Xóa khỏi danh sách giao diện
+        self.photos_data = [p for p in self.photos_data if p["baseName"] != base_name]
+        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.status_label.configure(text=f"🗑️ Đã di chuyển cặp ảnh '{base_name}' vào thư mục cách ly TrashQuarantine/.")
+        self.preview_panel.render_details(f"🗑️ Bức ảnh {base_name} đã được di chuyển vào TrashQuarantine/.\n")
+
     def _set_ui_processing(self, processing=True, status_msg=""):
         self.is_processing = processing
         self.sidebar.set_processing_state(processing)
@@ -176,10 +217,13 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Lỗi", f"Thư mục không tồn tại: {target_dir}")
             return
 
-        self._set_ui_processing(True, "⏳ Đang phân tích ĐA LUỒNG SONG SONG & NẠP CACHE...")
-        threading.Thread(target=self._worker_stage1, args=(target_dir,), daemon=True).start()
+        mode_text = self.sidebar.export_mode_val.get()
+        mode = "move" if "Move" in mode_text else "copy"
 
-    def _worker_stage1(self, input_dir):
+        self._set_ui_processing(True, f"⏳ Đang chạy Stage 1 ({mode.upper()} Mode) Đa Luồng Song Song...")
+        threading.Thread(target=self._worker_stage1, args=(target_dir, mode), daemon=True).start()
+
+    def _worker_stage1(self, input_dir, export_mode):
         try:
             dry_run = self.sidebar.is_dry_run.get()
             thresh = self.sidebar.threshold_val.get()
@@ -195,7 +239,6 @@ class MainWindow(ctk.CTk):
                 critique_rt = generate_dynamic_visual_critique(path, res_pair)
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, total, path, critique_rt))
 
-            # Thực thi Đa Luồng Song Song (8 CPU Workers) & Nạp Cache (.cache_analysis.json)
             analyzed = analyze_photos_batch_parallel(
                 pairs, 
                 max_workers=8, 
@@ -204,7 +247,7 @@ class MainWindow(ctk.CTk):
             )
 
             dedup = deduplicate_photos(analyzed, threshold_distance=thresh)
-            exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run)
+            exported = export_organized_photos(out_dir, dedup, is_dry_run=dry_run, export_mode=export_mode)
 
             folder_name = os.path.basename(input_dir.rstrip("/\\"))
             for photo in self.photos_data:
@@ -213,7 +256,7 @@ class MainWindow(ctk.CTk):
                     photo["analysis"] = matching_res
                 photo["status"] = check_photo_selection_status(photo["baseName"], folder_name)
 
-            self.after(0, lambda: self._finish_worker("✅ Đã hoàn thành Stage 1 Đa Luồng Song Song & Cache!"))
+            self.after(0, lambda: self._finish_worker(f"✅ Đã hoàn thành Stage 1 ({export_mode.upper()} Mode)!"))
 
         except Exception as e:
             err_msg = str(e)

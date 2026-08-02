@@ -1,5 +1,5 @@
 """
-src/gui/sidebar.py - Thanh Sidebar trái cho ứng dụng CustomTkinter Desktop
+src/gui/sidebar.py - Thanh Sidebar trái cho ứng dụng CustomTkinter Desktop (hỗ trợ tùy chọn Copy / Move)
 """
 
 import tkinter as tk
@@ -18,8 +18,9 @@ class SidebarFrame(ctk.CTkFrame):
         self.is_dry_run = tk.BooleanVar(value=True)
         self.threshold_val = tk.IntVar(value=6)
         self.filter_status_val = tk.StringVar(value="Tất cả")
+        self.export_mode_val = tk.StringVar(value="📋 Copy (Sao chép)")
 
-        self.grid_rowconfigure(12, weight=1)
+        self.grid_rowconfigure(14, weight=1)
 
         # Title Logo
         logo_label = ctk.CTkLabel(
@@ -57,9 +58,20 @@ class SidebarFrame(ctk.CTkFrame):
         )
         browse_btn.grid(row=5, column=0, padx=20, pady=5, sticky="ew")
 
+        # Chế độ Xuất file (Copy vs Move)
+        mode_label = ctk.CTkLabel(self, text="📦 Tùy Chọn Xuất File:", font=ctk.CTkFont(weight="bold"))
+        mode_label.grid(row=6, column=0, padx=20, pady=(10, 2), sticky="w")
+
+        self.mode_dropdown = ctk.CTkOptionMenu(
+            self,
+            values=["📋 Copy (Sao chép)", "🚚 Move (Di chuyển file)"],
+            variable=self.export_mode_val
+        )
+        self.mode_dropdown.grid(row=7, column=0, padx=20, pady=5, sticky="ew")
+
         # Bộ lọc trạng thái tuyển chọn
         filter_label = ctk.CTkLabel(self, text="🏷️ Lọc Trạng Thái Tuyển Chọn:")
-        filter_label.grid(row=6, column=0, padx=20, pady=(10, 2), sticky="w")
+        filter_label.grid(row=8, column=0, padx=20, pady=(10, 2), sticky="w")
 
         self.filter_dropdown = ctk.CTkOptionMenu(
             self,
@@ -67,7 +79,7 @@ class SidebarFrame(ctk.CTkFrame):
             variable=self.filter_status_val,
             command=self._handle_filter
         )
-        self.filter_dropdown.grid(row=7, column=0, padx=20, pady=5, sticky="ew")
+        self.filter_dropdown.grid(row=9, column=0, padx=20, pady=5, sticky="ew")
 
         # Công tắc Dry-run & Slider dHash
         self.dry_run_switch = ctk.CTkSwitch(
@@ -76,10 +88,10 @@ class SidebarFrame(ctk.CTkFrame):
             variable=self.is_dry_run,
             onvalue=True, offvalue=False
         )
-        self.dry_run_switch.grid(row=8, column=0, padx=20, pady=(15, 5), sticky="w")
+        self.dry_run_switch.grid(row=10, column=0, padx=20, pady=(12, 5), sticky="w")
 
         thresh_label = ctk.CTkLabel(self, text="⚡ Ngưỡng dHash Trùng:")
-        thresh_label.grid(row=9, column=0, padx=20, pady=(5, 0), sticky="w")
+        thresh_label.grid(row=11, column=0, padx=20, pady=(5, 0), sticky="w")
 
         self.thresh_slider = ctk.CTkSlider(
             self, 
@@ -87,7 +99,7 @@ class SidebarFrame(ctk.CTkFrame):
             number_of_steps=11, 
             variable=self.threshold_val
         )
-        self.thresh_slider.grid(row=10, column=0, padx=20, pady=(5, 15), sticky="ew")
+        self.thresh_slider.grid(row=12, column=0, padx=20, pady=(5, 10), sticky="ew")
 
         # Nút Thực thi
         self.btn_stage1 = ctk.CTkButton(
@@ -97,9 +109,9 @@ class SidebarFrame(ctk.CTkFrame):
             font=ctk.CTkFont(size=14, weight="bold"),
             fg_color="#10B981", 
             hover_color="#059669",
-            height=40
+            height=38
         )
-        self.btn_stage1.grid(row=13, column=0, padx=20, pady=10, sticky="ew")
+        self.btn_stage1.grid(row=15, column=0, padx=20, pady=8, sticky="ew")
 
         self.btn_stage2 = ctk.CTkButton(
             self, 
@@ -108,9 +120,9 @@ class SidebarFrame(ctk.CTkFrame):
             font=ctk.CTkFont(size=14, weight="bold"),
             fg_color="#3B82F6", 
             hover_color="#2563EB",
-            height=40
+            height=38
         )
-        self.btn_stage2.grid(row=14, column=0, padx=20, pady=(0, 20), sticky="ew")
+        self.btn_stage2.grid(row=16, column=0, padx=20, pady=(0, 20), sticky="ew")
 
     def _handle_browse(self):
         chosen = filedialog.askdirectory(initialdir=self.dir_entry.get())

@@ -1,5 +1,5 @@
 """
-src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview), Histogram RGB & Đánh giá Đa Tiêu Chí Realtime
+src/gui/preview_panel.py - Component xem trước ảnh (Live Photo Preview), Histogram RGB, Đánh giá Đa Tiêu Chí Realtime & Nút Xóa Ảnh An Toàn
 """
 
 import os
@@ -8,22 +8,42 @@ import customtkinter as ctk
 from src.gui.histogram_widget import HistogramWidget
 
 class PreviewPanel(ctk.CTkFrame):
-    def __init__(self, master):
+    def __init__(self, master, on_delete_photo=None):
         super().__init__(master, corner_radius=6)
+
+        self.on_delete_photo = on_delete_photo
+        self.current_base_name = None
 
         self.grid_rowconfigure(3, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
-        # Header Title
+        # Header Title & Action Frame
+        self.header_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.header_frame.grid(row=0, column=0, sticky="ew", padx=10, pady=5)
+        self.header_frame.grid_columnconfigure(0, weight=1)
+
         self.title_preview = ctk.CTkLabel(
-            self, 
+            self.header_frame, 
             text="🖼️ Live Preview & Real-time AI Viewer", 
             font=ctk.CTkFont(size=15, weight="bold")
         )
-        self.title_preview.grid(row=0, column=0, padx=10, pady=5, sticky="w")
+        self.title_preview.grid(row=0, column=0, sticky="w")
+
+        # Nút xóa ảnh an toàn
+        self.delete_btn = ctk.CTkButton(
+            self.header_frame,
+            text="🗑️ Xóa Cặp Ảnh (Move to Trash)",
+            command=self._handle_delete,
+            fg_color="#EF4444",
+            hover_color="#DC2626",
+            width=160,
+            height=28,
+            font=ctk.CTkFont(size=12, weight="bold")
+        )
+        self.delete_btn.grid(row=0, column=1, sticky="e")
 
         # 1. Khung hiển thị hình ảnh
-        self.image_container = ctk.CTkFrame(self, fg_color="#121216", height=240)
+        self.image_container = ctk.CTkFrame(self, fg_color="#121216", height=230)
         self.image_container.grid(row=1, column=0, sticky="nsew", padx=10, pady=2)
         self.image_container.grid_rowconfigure(0, weight=1)
         self.image_container.grid_columnconfigure(0, weight=1)
@@ -46,21 +66,27 @@ class PreviewPanel(ctk.CTkFrame):
 
         self.current_ctk_image = None
 
-    def render_image(self, image_path):
+    def _handle_delete(self):
+        if self.current_base_name and self.on_delete_photo:
+            self.on_delete_photo(self.current_base_name)
+
+    def render_image(self, image_path, base_name=None):
         """Tải ảnh, vẽ Histogram RGB và hiển thị Thumbnail"""
+        if base_name:
+            self.current_base_name = base_name
+
         if not os.path.exists(image_path):
             self.preview_label.configure(image=None, text="❌ File ảnh không tồn tại!")
             return
 
         try:
             pil_img = Image.open(image_path)
-            pil_img.thumbnail((360, 230))
+            pil_img.thumbnail((360, 220))
             
             ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
             self.preview_label.configure(image=ctk_img, text="")
             self.current_ctk_image = ctk_img
 
-            # Vẽ Histogram RGB sắc màu
             self.histogram_widget.draw_histogram(image_path)
         except Exception as e:
             self.preview_label.configure(image=None, text=f"❌ Lỗi tải ảnh: {e}")

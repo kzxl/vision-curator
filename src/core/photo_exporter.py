@@ -1,5 +1,6 @@
 """
 src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục ImageSelected & Báo Cáo Phân Tích Chuyên Sâu Đa Tiêu Chí.
+Hỗ trợ cả 2 chế độ: Copy (Sao chép) hoặc Move (Di chuyển file).
 """
 
 import os
@@ -34,8 +35,11 @@ def scan_photo_pairs(dir_path):
 
     return [p for p in pairs_map.values() if p["jpgPath"] is not None]
 
-def export_organized_photos(output_dir, results, is_dry_run=False):
-    """Xuất các ảnh đạt tiêu chuẩn vào thư mục ImageSelected & tạo báo cáo Markdown đa tiêu chí"""
+def export_organized_photos(output_dir, results, is_dry_run=False, export_mode="copy"):
+    """
+    Xuất các ảnh đạt tiêu chuẩn vào thư mục ImageSelected & tạo báo cáo Markdown
+    Tham số export_mode: 'copy' (mặc định sao chép) hoặc 'move' (di chuyển hẳn file sang thư mục chọn)
+    """
     raw_dir = os.path.join(output_dir, "RAW")
     jpg_dir = os.path.join(output_dir, "JPG")
 
@@ -45,17 +49,25 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
 
     copied_files = []
 
-    def copy_pair(pair):
+    def transfer_pair(pair):
         if not pair:
             return
         if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
             dest_jpg = os.path.join(jpg_dir, os.path.basename(pair["jpgPath"]))
             if not is_dry_run:
-                shutil.copy2(pair["jpgPath"], dest_jpg)
+                if export_mode == "move":
+                    shutil.move(pair["jpgPath"], dest_jpg)
+                else:
+                    shutil.copy2(pair["jpgPath"], dest_jpg)
+
         if pair.get("cr2Path") and os.path.exists(pair["cr2Path"]):
             dest_cr2 = os.path.join(raw_dir, os.path.basename(pair["cr2Path"]))
             if not is_dry_run:
-                shutil.copy2(pair["cr2Path"], dest_cr2)
+                if export_mode == "move":
+                    shutil.move(pair["cr2Path"], dest_cr2)
+                else:
+                    shutil.copy2(pair["cr2Path"], dest_cr2)
+
         copied_files.append(pair["baseName"])
 
     best_shots = results.get("bestShots", [])
@@ -65,15 +77,18 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
         selected_photos = [p for p in best_shots if p.get("isQualityPass", False)]
 
     for photo in selected_photos:
-        copy_pair(photo.get("pair"))
+        transfer_pair(photo.get("pair"))
 
     report_path = os.path.join(output_dir, "BaoCao_BoCuc_Va_ChatLuong.md")
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+    mode_str = "SỬ DỤNG CHẾ ĐỘ DI CHUYỂN FILE (MOVE)" if export_mode == "move" else "SỬ DỤNG CHẾ ĐỘ SAO CHÉP (COPY)"
 
     report_lines = [
         "# Báo Cáo Phân Tích Kỹ Thuật Đa Tiêu Chí Chuyên Sâu (ImageSelected - Deep Engine)",
         "",
         f"**Thời gian phân tích**: {now_str}",
+        f"**Chế độ xuất file**: `{mode_str}`",
         f"**Tổng số ảnh được chọn lọc**: {len(selected_photos)} bức ảnh",
         f"**Thư mục lưu trữ**: `{output_dir}`",
         "",
@@ -134,8 +149,7 @@ def export_organized_photos(output_dir, results, is_dry_run=False):
         "---",
         "",
         "## 3. Quy Trình Bảo Toàn Dữ Liệu",
-        "- Toàn bộ ảnh chọn lọc đã được sao chép nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
-        "- Thư mục gốc hoàn toàn giữ nguyên, không bị chỉnh sửa hay làm mất dữ liệu.",
+        f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{export_mode.upper()}** nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
         ""
     ])
 
