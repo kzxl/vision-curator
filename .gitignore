@@ -17,3 +17,6 @@ TrashQuarantine/
 .vscode/
 .curation_db.json
 .cache_analysis.json
+build/
+dist/
+*.spec
