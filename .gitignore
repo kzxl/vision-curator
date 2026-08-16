@@ -1,23 +1,46 @@
-# Ignore camera raw folders and temp files
+# Ignore all camera photo folders and raw/image files
+20*
 20*_*
 *.CR2
+*.cr2
 *.JPG
 *.jpg
+*.jpeg
+*.PNG
+*.png
+*.xmp
+*.XMP
 *.tmp
 *.log
-node_modules/
-output/
-*_Curated/
-__pycache__/
-*.pyc
-*.pt
+
+# Ignore output curation folders
 AISelect/
 ImageSelected/
 TrashQuarantine/
-.vscode/
-.curation_db.json
+output/
+*_Curated/
+
+# Ignore AI model weights & cache files
+*.pt
+*.onnx
+*.weights
+*.bin
 .cache_analysis.json
+.curation_db.json
+
+# Ignore Python & Node dependencies, virtual environments, and build artifacts
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.pyc
 build/
 dist/
 *.spec
 *.zip
+
+# IDE & OS configuration files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
