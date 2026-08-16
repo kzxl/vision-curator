@@ -184,37 +184,61 @@ class PhotoListView(ctk.CTkFrame):
         self.render_generation_id += 1
         current_gen = self.render_generation_id
 
+        if isinstance(filter_choice, dict):
+            status_filter = filter_choice.get("status", "All Photos")
+            stars_filter = filter_choice.get("min_stars", "All Ratings")
+            tqi_filter = filter_choice.get("min_tqi", "All TQI")
+        else:
+            status_filter = filter_choice
+            stars_filter = "All Ratings"
+            tqi_filter = "All TQI"
+
         self.filtered_photos = []
         for photo in photos_data:
             base_name = photo["baseName"]
             status = photo["status"]
-
-            if "AISelect" in filter_choice and "AISelect" not in status:
-                continue
-            if "ImageSelected" in filter_choice and "ImageSelected" not in status:
-                continue
-
-            self.filtered_photos.append(photo)
             analysis = photo.get("analysis")
-            exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
 
-            if exif and exif.get("aperture") != "N/A":
-                exif_str = f"{exif.get('aperture', '')} | {exif.get('shutterSpeed', '')} | ISO {exif.get('iso', '')}"
-                if exif.get("focalLength") and exif.get("focalLength") != "N/A":
-                    exif_str += f" | {exif.get('focalLength')}"
-            else:
-                exif_str = "No EXIF"
+            if "AISelect" in status_filter and "AISelect" not in status:
+                continue
+            if "ImageSelected" in status_filter and "ImageSelected" not in status:
+                continue
+            if "Unselected" in status_filter and "Unselected" not in status:
+                continue
 
             if analysis:
-                tqi = f"{analysis.get('tqi', 70)}/100"
+                tqi_val = analysis.get("tqi", 70)
+                tqi = f"{tqi_val}/100"
                 sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
                 stars_count = analysis.get("stars", 3)
                 stars = "★" * stars_count
             else:
+                tqi_val = 0
                 tqi = "Pending"
                 sharpness = "N/A"
                 stars_count = 3
                 stars = "★★★"
+
+            # Check Star Rating Filter
+            if ">= ★3" in stars_filter and stars_count < 3:
+                continue
+            if ">= ★4" in stars_filter and stars_count < 4:
+                continue
+            if "★5" in stars_filter and stars_count < 5:
+                continue
+
+            # Check TQI Filter
+            if "TQI >= 50" in tqi_filter and tqi_val < 50:
+                continue
+            if "TQI >= 65" in tqi_filter and tqi_val < 65:
+                continue
+            if "TQI >= 75" in tqi_filter and tqi_val < 75:
+                continue
+            if "TQI >= 85" in tqi_filter and tqi_val < 85:
+                continue
+
+            self.filtered_photos.append(photo)
+            exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
 
             # 1. Populate Treeview
             row_id = self.tree.insert("", "end", values=(

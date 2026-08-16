@@ -139,8 +139,8 @@ class MainWindow(ctk.CTk):
         self._load_photos_list()
 
     def _on_filter_change(self, *args):
-        filter_choice = self.sidebar.filter_status_val.get()
-        self.photo_list_view.populate(self.photos_data, filter_choice=filter_choice)
+        criteria = self.sidebar.get_filter_criteria()
+        self.photo_list_view.populate(self.photos_data, filter_choice=criteria)
 
     def _on_nav_section(self, section_name):
         root_dir = r"d:\Canon 5D2"

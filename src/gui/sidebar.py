@@ -153,16 +153,18 @@ class SidebarFrame(ctk.CTkFrame):
             values=["All Ratings", ">= ★3 Stars", ">= ★4 Stars", "Only ★5 Stars"],
             variable=self.min_stars_val,
             fg_color="#1E293B",
-            button_color="#334155"
+            button_color="#334155",
+            command=self._on_filter_dropdown_change
         )
         self.stars_dropdown.grid(row=16, column=0, padx=16, pady=3, sticky="ew")
 
         self.tqi_dropdown = ctk.CTkOptionMenu(
             self,
-            values=["TQI >= 50", "TQI >= 65", "TQI >= 75", "TQI >= 85"],
+            values=["All TQI", "TQI >= 50", "TQI >= 65", "TQI >= 75", "TQI >= 85"],
             variable=self.min_tqi_val,
             fg_color="#1E293B",
-            button_color="#334155"
+            button_color="#334155",
+            command=self._on_filter_dropdown_change
         )
         self.tqi_dropdown.grid(row=17, column=0, padx=16, pady=3, sticky="ew")
 
@@ -178,6 +180,17 @@ class SidebarFrame(ctk.CTkFrame):
             corner_radius=6
         )
         self.btn_export.grid(row=18, column=0, padx=16, pady=(8, 16), sticky="ew")
+
+    def _on_filter_dropdown_change(self, *args):
+        if self.on_filter_change:
+            self.on_filter_change()
+
+    def get_filter_criteria(self):
+        return {
+            "status": self.filter_status_val.get(),
+            "min_stars": self.min_stars_val.get(),
+            "min_tqi": self.min_tqi_val.get()
+        }
 
     def _handle_nav(self, section_name):
         # Update button highlights
