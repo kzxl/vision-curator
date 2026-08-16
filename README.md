@@ -32,7 +32,7 @@
 ```
 vision-curator/
 ├── 📄 app_desktop.py                 # File chạy chính ứng dụng Desktop GUI
-├── 📄 Mo_Ung_Dung_Canon5D2.bat       # Script khởi chạy nhanh 1-Click trên Windows
+├── 📄 Start_VisionCurator.bat         # Script khởi chạy nhanh 1-Click trên Windows
 ├── 📄 requirements.txt               # Các thư viện phụ thuộc Python
 ├── 📄 WORKFLOW.md                    # Quy trình chuẩn SOP 2 Giai Đoạn
 ├── 📁 scripts/                       # Bộ công cụ CLI xử lý ảnh tự động
@@ -51,7 +51,7 @@ vision-curator/
 ## 🚀 Hướng Dẫn Sử Dụng (Quick Start)
 
 ### 1. Chạy Nhanh 1-Click Trên Windows
-Chỉ cần nhấp đôi chuột vào file **`Mo_Ung_Dung_Canon5D2.bat`**. Script sẽ tự động kiểm tra môi trường Python, cài đặt thư viện thiếu và mở ứng dụng!
+Chỉ cần nhấp đôi chuột vào file **`Start_VisionCurator.bat`**. Script sẽ tự động kiểm tra môi trường Python, cài đặt thư viện thiếu và mở ứng dụng!
 
 ### 2. Chạy Bằng Lệnh Python
 ```bash
