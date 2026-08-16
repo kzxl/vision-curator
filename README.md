@@ -13,7 +13,7 @@
   - **Stage 2 (AI Visual Critique)**: AI mở trực quan từng tấm ảnh để phân tích ánh sáng (Rembrandt light, Rim light, Side light), thần thái khuôn mặt, đường dẫn bố cục 1/3 và negative space. Kết quả xuất sắc đưa vào `AISelect/`.
 - **🔗 Đồng Bộ RAW+JPG**: Tự động ghép cặp và bảo toàn 100% file RAW gốc (`.CR2`) đi kèm file xem trước (`.JPG`).
 - **⚡ Thuật Toán dHash & Hamming Distance**: Gom nhóm các bức ảnh chụp liên tiếp và tự động chọn ra Best Shot đạt chuẩn kỹ thuật cao nhất.
-- **🎨 Giao Diện Desktop App Chuyên Nghiệp**: Hỗ trợ xem Histogram RGB, đo chỉ số độ nét từng phân vùng, xem phơi sáng và xuất báo cáo Markdown tự động.
+- **🎨 Giao Diện Desktop App Chuyên Nghiệp**: Hỗ trợ xem Histogram RGB, phím tắt điều hướng nhanh (`↑`/`↓`/`Delete`), hệ thống Badge nhãn trực quan (`⭐ Best Shot`, `🎨 AISelect`, `⚠️ Soft Focus`) và khởi động siêu tốc nhờ Lazy Loading AI Model.
 
 ---
 

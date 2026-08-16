@@ -37,7 +37,16 @@ flowchart TD
 
 ---
 
+## ⌨️ Phím Tắt Bàn Phím Trong Desktop App
+
+- **`↑` / `↓` / `←` / `→`**: Di chuyển nhanh qua lại giữa các ảnh trong danh sách.
+- **`Delete`**: Đưa cặp ảnh đang chọn vào thư mục cách ly `TrashQuarantine`.
+- **`Nút Grid / List`**: Chuyển đổi giữa chế độ xem lưới ảnh (Grid Cards với Badges) và danh sách chi tiết (List Table).
+
+---
+
 ## 📂 Thư Mục Kết Quả
 
-- **`ImageSelected/`**: Danh sách ảnh đã qua lọc sơ bộ kỹ thuật.
-- **`AISelect/`**: Danh sách các tác phẩm nghệ thuật đẹp nhất được AI xem và tuyển chọn trực tiếp.
+- **`ImageSelected/`**: Danh sách ảnh đã qua lọc sơ bộ kỹ thuật (Stage 1).
+- **`AISelect/`**: Danh sách các tác phẩm nghệ thuật đẹp nhất được AI xem và tuyển chọn trực tiếp (Stage 2).
+- **`TrashQuarantine/`**: Thư mục lưu trữ các ảnh mờ/lỗi bị loại bỏ hoặc xóa.
