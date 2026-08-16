@@ -1,19 +1,21 @@
 """
-src/gui/sidebar.py - Sidebar navigation & Curation options (English UI)
+src/gui/sidebar.py - Sidebar navigation & Curation options (Interactive Navigation)
 """
 
+import os
 import tkinter as tk
 from tkinter import filedialog
 import customtkinter as ctk
 
 class SidebarFrame(ctk.CTkFrame):
-    def __init__(self, master, on_browse_dir=None, on_filter_change=None, on_run_full_analysis=None, on_export_filtered=None):
+    def __init__(self, master, on_browse_dir=None, on_filter_change=None, on_run_full_analysis=None, on_export_filtered=None, on_nav_section=None):
         super().__init__(master, width=280, corner_radius=0, fg_color="#0B1120")
 
         self.on_browse_dir = on_browse_dir
         self.on_filter_change = on_filter_change
         self.on_run_full_analysis = on_run_full_analysis
         self.on_export_filtered = on_export_filtered
+        self.on_nav_section = on_nav_section
 
         self.is_dry_run = tk.BooleanVar(value=False)
         self.threshold_val = tk.IntVar(value=6)
@@ -53,41 +55,55 @@ class SidebarFrame(ctk.CTkFrame):
         nav_label = ctk.CTkLabel(self, text="NAVIGATE", font=ctk.CTkFont(size=10, weight="bold"), text_color="#64748B")
         nav_label.grid(row=2, column=0, padx=16, pady=(4, 4), sticky="w")
 
+        self.nav_buttons = {}
+
         self.btn_nav_dashboard = ctk.CTkButton(
-            self, text="🏠  Dashboard", anchor="w", fg_color="transparent", 
-            hover_color="#1E293B", text_color="#E2E8F0", height=32, corner_radius=6
+            self, text="🏠  Dashboard (All Photos)", anchor="w", fg_color="transparent", 
+            hover_color="#1E293B", text_color="#E2E8F0", height=32, corner_radius=6,
+            command=lambda: self._handle_nav("dashboard")
         )
         self.btn_nav_dashboard.grid(row=3, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["dashboard"] = self.btn_nav_dashboard
 
         self.btn_nav_stage1 = ctk.CTkButton(
             self, text="⚡  Stage 1: Technical Pass", anchor="w", fg_color="#0F766E", 
-            hover_color="#0D9488", text_color="#22D3EE", height=32, corner_radius=6, font=ctk.CTkFont(weight="bold")
+            hover_color="#0D9488", text_color="#22D3EE", height=32, corner_radius=6, font=ctk.CTkFont(weight="bold"),
+            command=lambda: self._handle_nav("stage1")
         )
         self.btn_nav_stage1.grid(row=4, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["stage1"] = self.btn_nav_stage1
 
         self.btn_nav_stage2 = ctk.CTkButton(
             self, text="🎨  Stage 2: AI Vision Review", anchor="w", fg_color="transparent", 
-            hover_color="#1E293B", text_color="#E2E8F0", height=32, corner_radius=6
+            hover_color="#1E293B", text_color="#E2E8F0", height=32, corner_radius=6,
+            command=lambda: self._handle_nav("stage2")
         )
         self.btn_nav_stage2.grid(row=5, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["stage2"] = self.btn_nav_stage2
 
         self.btn_nav_selected = ctk.CTkButton(
-            self, text="📥  ImageSelected", anchor="w", fg_color="transparent", 
-            hover_color="#1E293B", text_color="#E2E8F0", height=32, corner_radius=6
+            self, text="📥  ImageSelected Folder", anchor="w", fg_color="transparent", 
+            hover_color="#1E293B", text_color="#10B981", height=32, corner_radius=6,
+            command=lambda: self._handle_nav("imageselected")
         )
         self.btn_nav_selected.grid(row=6, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["imageselected"] = self.btn_nav_selected
 
         self.btn_nav_aiselect = ctk.CTkButton(
-            self, text="✨  AISelect  [New]", anchor="w", fg_color="transparent", 
-            hover_color="#1E293B", text_color="#A855F7", height=32, corner_radius=6, font=ctk.CTkFont(weight="bold")
+            self, text="✨  AISelect Top Picks", anchor="w", fg_color="transparent", 
+            hover_color="#1E293B", text_color="#A855F7", height=32, corner_radius=6, font=ctk.CTkFont(weight="bold"),
+            command=lambda: self._handle_nav("aiselect")
         )
         self.btn_nav_aiselect.grid(row=7, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["aiselect"] = self.btn_nav_aiselect
 
         self.btn_nav_trash = ctk.CTkButton(
             self, text="🗑️  TrashQuarantine", anchor="w", fg_color="transparent", 
-            hover_color="#1E293B", text_color="#F43F5E", height=32, corner_radius=6
+            hover_color="#1E293B", text_color="#F43F5E", height=32, corner_radius=6,
+            command=lambda: self._handle_nav("trash")
         )
         self.btn_nav_trash.grid(row=8, column=0, padx=12, pady=2, sticky="ew")
+        self.nav_buttons["trash"] = self.btn_nav_trash
 
         separator2 = ctk.CTkFrame(self, height=1, fg_color="#1E293B")
         separator2.grid(row=9, column=0, sticky="ew", padx=16, pady=10)
@@ -163,11 +179,25 @@ class SidebarFrame(ctk.CTkFrame):
         )
         self.btn_export.grid(row=18, column=0, padx=16, pady=(8, 16), sticky="ew")
 
+    def _handle_nav(self, section_name):
+        # Update button highlights
+        for key, btn in self.nav_buttons.items():
+            if key == section_name:
+                btn.configure(fg_color="#0F766E", text_color="#22D3EE")
+            else:
+                btn.configure(fg_color="transparent", text_color="#E2E8F0")
+
+        if self.on_nav_section:
+            self.on_nav_section(section_name)
+
+    def set_directory_path(self, path):
+        self.dir_entry.delete(0, tk.END)
+        self.dir_entry.insert(0, path)
+
     def _handle_browse(self):
         selected = filedialog.askdirectory(title="Select Source Image Directory")
         if selected:
-            self.dir_entry.delete(0, tk.END)
-            self.dir_entry.insert(0, selected)
+            self.set_directory_path(selected)
             if self.on_browse_dir:
                 self.on_browse_dir(selected)
 

@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Main Window Desktop Application (English UI - Lazy Load & Async Inspection)
+src/gui/main_window.py - Main Window Desktop Application (English UI - Lazy Load, Async Inspection & Interactive Nav)
 """
 
 import os
@@ -7,7 +7,7 @@ import sys
 import shutil
 import threading
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 import customtkinter as ctk
 
 from src.core.photo_analyzer import (
@@ -63,7 +63,8 @@ class MainWindow(ctk.CTk):
             on_browse_dir=self._on_browse_dir,
             on_filter_change=self._on_filter_change,
             on_run_full_analysis=self._run_full_analysis,
-            on_export_filtered=self._export_filtered
+            on_export_filtered=self._export_filtered,
+            on_nav_section=self._on_nav_section
         )
         self.sidebar.grid(row=0, column=0, sticky="nsew")
 
@@ -84,7 +85,8 @@ class MainWindow(ctk.CTk):
         # 4. Preview Panel Component (Right Pane)
         self.preview_panel = PreviewPanel(
             self.main_container,
-            on_delete_photo=self._on_delete_photo
+            on_delete_photo=self._on_delete_photo,
+            on_promote_ai_select=self._on_promote_ai_select
         )
         self.preview_panel.grid(row=0, column=1, sticky="nsew", padx=8, pady=8)
 
@@ -97,6 +99,7 @@ class MainWindow(ctk.CTk):
         self.bind("<Left>", lambda e: self._navigate_photo(-1))
         self.bind("<Right>", lambda e: self._navigate_photo(1))
         self.bind("<Delete>", lambda e: self._on_delete_photo(self.active_selection_base_name))
+        self.bind("<space>", lambda e: self.preview_panel.open_zoom_viewer())
 
         self.after(300, self._load_photos_list)
 
@@ -138,6 +141,67 @@ class MainWindow(ctk.CTk):
     def _on_filter_change(self, *args):
         filter_choice = self.sidebar.filter_status_val.get()
         self.photo_list_view.populate(self.photos_data, filter_choice=filter_choice)
+
+    def _on_nav_section(self, section_name):
+        root_dir = r"d:\Canon 5D2"
+        folder_name = os.path.basename(self.selected_dir)
+
+        if section_name == "dashboard":
+            self.sidebar.filter_status_val.set("All Photos")
+            self._on_filter_change()
+        elif section_name == "stage1":
+            self.sidebar.filter_status_val.set("ImageSelected")
+            self._on_filter_change()
+        elif section_name == "stage2":
+            self.sidebar.filter_status_val.set("AISelect")
+            self._on_filter_change()
+        elif section_name == "imageselected":
+            target = os.path.join(root_dir, "ImageSelected")
+            if os.path.exists(target):
+                self.sidebar.set_directory_path(target)
+                self._on_browse_dir(target)
+            else:
+                self.sidebar.filter_status_val.set("ImageSelected")
+                self._on_filter_change()
+        elif section_name == "aiselect":
+            target = os.path.join(root_dir, "AISelect", folder_name)
+            if os.path.exists(target):
+                self.sidebar.set_directory_path(target)
+                self._on_browse_dir(target)
+            else:
+                self.sidebar.filter_status_val.set("AISelect")
+                self._on_filter_change()
+        elif section_name == "trash":
+            target = os.path.join(root_dir, "TrashQuarantine", folder_name)
+            if os.path.exists(target):
+                self.sidebar.set_directory_path(target)
+                self._on_browse_dir(target)
+            else:
+                messagebox.showinfo("TrashQuarantine", f"No quarantined photos yet in TrashQuarantine/{folder_name}")
+
+    def _on_promote_ai_select(self, base_name):
+        photo = next((p for p in self.photos_data if p["baseName"] == base_name), None)
+        if not photo:
+            return
+
+        folder_name = os.path.basename(self.selected_dir)
+        ai_selection = [{
+            "baseName": base_name,
+            "title": f"Masterpiece {base_name}",
+            "category": "Curated Selection",
+            "composition": "Rule of Thirds & Balanced Subject",
+            "lighting": "Natural Light",
+            "reason": "Promoted to AISelect directly by Photographer"
+        }]
+
+        process_ai_selection(folder_name, ai_selection)
+        photo["status"] = "🎨 AISelect"
+        if photo["analysis"]:
+            photo["analysis"]["stars"] = max(4, photo["analysis"].get("stars", 3))
+        
+        self.status_label.configure(text=f"✨ Promoted {base_name} to AISelect/{folder_name}!")
+        self.photo_list_view.update_photo_row(base_name, photo["analysis"], photo["exif"], "🎨 AISelect")
+        messagebox.showinfo("AISelect", f"Successfully promoted {base_name} to AISelect/{folder_name}!")
 
     def _load_photos_list(self):
         if not os.path.exists(self.selected_dir):
@@ -189,7 +253,7 @@ class MainWindow(ctk.CTk):
         self.active_selection_base_name = base_name
 
         # 1. INSTANT PREVIEW (0ms delay on main UI thread)
-        self.preview_panel.render_image(image_path, base_name=base_name)
+        self.preview_panel.render_image(image_path, base_name=base_name, analysis=photo.get("analysis"))
 
         # 2. CHECK CACHE: If analysis is already in memory, display immediately!
         if photo["analysis"] and photo["exif"]:
@@ -239,7 +303,7 @@ class MainWindow(ctk.CTk):
 
         exif_str = f"{exif.get('aperture', 'f/5.6')}   {exif.get('shutterSpeed', '1/320s')}   ISO {exif.get('iso', '400')}   {exif.get('focalLength', '24mm')}"
 
-        self.preview_panel.update_details(details_text, exif_text=exif_str)
+        self.preview_panel.update_details(details_text, exif_text=exif_str, analysis=analysis)
         self.photo_list_view.update_photo_row(base_name, analysis, exif, status)
 
     def _run_full_analysis(self, target_dir):
