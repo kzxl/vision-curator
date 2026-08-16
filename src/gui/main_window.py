@@ -211,7 +211,8 @@ class MainWindow(ctk.CTk):
         pairs = scan_photo_pairs(self.selected_dir)
         folder_name = os.path.basename(self.selected_dir)
 
-        db_cache = load_folder_db(self.selected_dir)
+        db_data = load_folder_db(self.selected_dir)
+        db_cache = db_data.get("records", {}) if isinstance(db_data, dict) else {}
         self.photos_data = []
 
         for idx, pair in enumerate(pairs, 1):
@@ -236,7 +237,7 @@ class MainWindow(ctk.CTk):
                 "exif": exif
             })
 
-        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
+        self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.get_filter_criteria())
         self.status_label.configure(text=f"📁 Loaded {len(self.photos_data)} photo pairs from '{folder_name}'.")
 
         if self.photos_data:

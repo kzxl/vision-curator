@@ -21,8 +21,8 @@ class SidebarFrame(ctk.CTkFrame):
         self.threshold_val = tk.IntVar(value=6)
         self.filter_status_val = tk.StringVar(value="All Photos")
         self.export_mode_val = tk.StringVar(value="📋 Copy Mode")
-        self.min_stars_val = tk.StringVar(value=">= ★4 Stars")
-        self.min_tqi_val = tk.StringVar(value="TQI >= 65")
+        self.min_stars_val = tk.StringVar(value="All Ratings")
+        self.min_tqi_val = tk.StringVar(value="All TQI")
         self.category_export_val = tk.StringVar(value="All Categories")
 
         self.grid_rowconfigure(22, weight=1)
@@ -115,6 +115,7 @@ class SidebarFrame(ctk.CTkFrame):
         self.dir_entry = ctk.CTkEntry(self, placeholder_text="Folder path...", fg_color="#1E293B", border_color="#334155")
         self.dir_entry.grid(row=11, column=0, padx=16, pady=2, sticky="ew")
         self.dir_entry.insert(0, r"d:\Canon 5D2\2026_08_02")
+        self.dir_entry.bind("<Return>", lambda e: self._handle_dir_enter())
 
         browse_btn = ctk.CTkButton(
             self, 
@@ -206,6 +207,11 @@ class SidebarFrame(ctk.CTkFrame):
     def set_directory_path(self, path):
         self.dir_entry.delete(0, tk.END)
         self.dir_entry.insert(0, path)
+
+    def _handle_dir_enter(self):
+        target = self.dir_entry.get().strip()
+        if os.path.exists(target) and self.on_browse_dir:
+            self.on_browse_dir(target)
 
     def _handle_browse(self):
         selected = filedialog.askdirectory(title="Select Source Image Directory")
