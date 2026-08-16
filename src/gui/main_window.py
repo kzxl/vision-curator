@@ -91,7 +91,33 @@ class MainWindow(ctk.CTk):
         # 5. Status Bar
         self._build_statusbar()
 
+        # 6. Bind Keyboard Shortcuts
+        self.bind("<Up>", lambda e: self._navigate_photo(-1))
+        self.bind("<Down>", lambda e: self._navigate_photo(1))
+        self.bind("<Left>", lambda e: self._navigate_photo(-1))
+        self.bind("<Right>", lambda e: self._navigate_photo(1))
+        self.bind("<Delete>", lambda e: self._on_delete_photo(self.active_selection_base_name))
+
         self.after(300, self._load_photos_list)
+
+    def _navigate_photo(self, step):
+        filtered = self.photo_list_view.get_current_filtered_photos()
+        if not filtered:
+            return
+        if not self.active_selection_base_name:
+            self.photo_list_view._select_photo_card(filtered[0]["baseName"])
+            return
+
+        current_idx = -1
+        for idx, p in enumerate(filtered):
+            if p["baseName"] == self.active_selection_base_name:
+                current_idx = idx
+                break
+
+        if current_idx != -1:
+            target_idx = max(0, min(len(filtered) - 1, current_idx + step))
+            target_base_name = filtered[target_idx]["baseName"]
+            self.photo_list_view._select_photo_card(target_base_name)
 
     def _build_statusbar(self):
         self.status_frame = ctk.CTkFrame(self, height=36, corner_radius=0, fg_color="#0B1120")

@@ -180,6 +180,7 @@ class PhotoListView(ctk.CTkFrame):
         col_count = 3
         card_idx = 0
 
+        self.filtered_photos = []
         for photo in photos_data:
             base_name = photo["baseName"]
             status = photo["status"]
@@ -189,6 +190,7 @@ class PhotoListView(ctk.CTkFrame):
             if "ImageSelected" in filter_choice and "ImageSelected" not in status:
                 continue
 
+            self.filtered_photos.append(photo)
             analysis = photo.get("analysis")
             exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
 
@@ -236,15 +238,48 @@ class PhotoListView(ctk.CTkFrame):
             card.grid(row=r, column=c, padx=6, pady=6, sticky="nsew")
             card.grid_columnconfigure(0, weight=1)
 
+            # Top Badge Bar (Status & Tags)
+            status_badge_text = "🎨 AISelect" if "AISelect" in status else ("✅ Stage 1" if "ImageSelected" in status else "⚪ Unselected")
+            badge_bg = "#8B5CF6" if "AISelect" in status else ("#10B981" if "ImageSelected" in status else "#475569")
+            
+            top_badge_frame = ctk.CTkFrame(card, fg_color="transparent")
+            top_badge_frame.grid(row=0, column=0, padx=6, pady=(6, 2), sticky="ew")
+            top_badge_frame.grid_columnconfigure(0, weight=1)
+
+            status_pill = ctk.CTkLabel(
+                top_badge_frame,
+                text=status_badge_text,
+                font=ctk.CTkFont(size=9, weight="bold"),
+                fg_color=badge_bg,
+                text_color="#FFFFFF",
+                corner_radius=4,
+                padx=5,
+                pady=1
+            )
+            status_pill.grid(row=0, column=0, sticky="w")
+
+            if stars_count >= 4:
+                star_tag = ctk.CTkLabel(
+                    top_badge_frame,
+                    text="⭐ Best",
+                    font=ctk.CTkFont(size=9, weight="bold"),
+                    fg_color="#F59E0B",
+                    text_color="#0F172A",
+                    corner_radius=4,
+                    padx=4,
+                    pady=1
+                )
+                star_tag.grid(row=0, column=1, sticky="e")
+
             # Thumbnail Image
             jpg_path = photo["jpgPath"]
-            img_label = ctk.CTkLabel(card, text="🖼️", text_color="#64748B", height=130)
-            img_label.grid(row=0, column=0, padx=6, pady=(6, 2), sticky="ew")
+            img_label = ctk.CTkLabel(card, text="🖼️", text_color="#64748B", height=115)
+            img_label.grid(row=1, column=0, padx=6, pady=2, sticky="ew")
 
             if os.path.exists(jpg_path):
                 try:
                     pil_img = Image.open(jpg_path)
-                    pil_img.thumbnail((190, 125))
+                    pil_img.thumbnail((190, 115))
                     ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
                     self.ctk_images_cache[base_name] = ctk_img
                     img_label.configure(image=ctk_img, text="")
@@ -253,18 +288,19 @@ class PhotoListView(ctk.CTkFrame):
 
             # Badge Bar (Stars & Sharpness Pill)
             badge_frame = ctk.CTkFrame(card, fg_color="transparent")
-            badge_frame.grid(row=1, column=0, padx=8, pady=2, sticky="ew")
+            badge_frame.grid(row=2, column=0, padx=8, pady=2, sticky="ew")
             badge_frame.grid_columnconfigure(0, weight=1)
 
             stars_lbl = ctk.CTkLabel(badge_frame, text=stars, font=ctk.CTkFont(size=11, weight="bold"), text_color="#F59E0B")
             stars_lbl.grid(row=0, column=0, sticky="w")
 
+            sharp_color = "#EF4444" if (isinstance(sharpness, (int, float)) and sharpness < 40) else "#06B6D4"
             sharp_pill = ctk.CTkLabel(
                 badge_frame, 
                 text=f"Sharp: {sharpness}", 
                 font=ctk.CTkFont(size=9, weight="bold"),
-                fg_color="#06B6D4",
-                text_color="#0F172A",
+                fg_color=sharp_color,
+                text_color="#FFFFFF" if sharp_color == "#EF4444" else "#0F172A",
                 corner_radius=4,
                 padx=6,
                 pady=1
@@ -278,10 +314,10 @@ class PhotoListView(ctk.CTkFrame):
                 font=ctk.CTkFont(size=10, weight="bold"), 
                 text_color="#94A3B8"
             )
-            bottom_lbl.grid(row=2, column=0, padx=8, pady=(0, 6), sticky="w")
+            bottom_lbl.grid(row=3, column=0, padx=8, pady=(0, 6), sticky="w")
 
             # Card Click Events
-            for widget in (card, img_label, badge_frame, stars_lbl, sharp_pill, bottom_lbl):
+            for widget in (card, img_label, badge_frame, top_badge_frame, status_pill, stars_lbl, sharp_pill, bottom_lbl):
                 widget.bind("<Button-1>", lambda e, b=base_name: self._select_photo_card(b))
 
             self.card_map[base_name] = {
@@ -291,6 +327,9 @@ class PhotoListView(ctk.CTkFrame):
             }
 
             card_idx += 1
+
+    def get_current_filtered_photos(self):
+        return getattr(self, "filtered_photos", self.photos_cache)
 
     def update_photo_row(self, base_name, analysis, exif, status):
         # Update Treeview List
