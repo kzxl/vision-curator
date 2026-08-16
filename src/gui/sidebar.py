@@ -1,5 +1,5 @@
 """
-src/gui/sidebar.py - Sidebar điều hướng & Tùy chọn Curation (Chuẩn VisionCurator AI UI Theme)
+src/gui/sidebar.py - Sidebar navigation & Curation options (English UI)
 """
 
 import tkinter as tk
@@ -17,11 +17,11 @@ class SidebarFrame(ctk.CTkFrame):
 
         self.is_dry_run = tk.BooleanVar(value=False)
         self.threshold_val = tk.IntVar(value=6)
-        self.filter_status_val = tk.StringVar(value="Tất cả")
-        self.export_mode_val = tk.StringVar(value="📋 Copy (Sao chép)")
-        self.min_stars_val = tk.StringVar(value=">= ★4 Sao")
+        self.filter_status_val = tk.StringVar(value="All Photos")
+        self.export_mode_val = tk.StringVar(value="📋 Copy Mode")
+        self.min_stars_val = tk.StringVar(value=">= ★4 Stars")
         self.min_tqi_val = tk.StringVar(value="TQI >= 65")
-        self.category_export_val = tk.StringVar(value="Tất cả thể loại")
+        self.category_export_val = tk.StringVar(value="All Categories")
 
         self.grid_rowconfigure(22, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -49,7 +49,7 @@ class SidebarFrame(ctk.CTkFrame):
         separator1 = ctk.CTkFrame(self, height=1, fg_color="#1E293B")
         separator1.grid(row=1, column=0, sticky="ew", padx=16, pady=8)
 
-        # 2. Navigation Items (Matching Image Mockup)
+        # 2. Navigation Items
         nav_label = ctk.CTkLabel(self, text="NAVIGATE", font=ctk.CTkFont(size=10, weight="bold"), text_color="#64748B")
         nav_label.grid(row=2, column=0, padx=16, pady=(4, 4), sticky="w")
 
@@ -93,16 +93,16 @@ class SidebarFrame(ctk.CTkFrame):
         separator2.grid(row=9, column=0, sticky="ew", padx=16, pady=10)
 
         # 3. Source Folder Controls
-        dir_label = ctk.CTkLabel(self, text="📁 Thư Mục Ảnh Gốc:", font=ctk.CTkFont(size=12, weight="bold"), text_color="#CBD5E1")
+        dir_label = ctk.CTkLabel(self, text="📁 Source Image Directory:", font=ctk.CTkFont(size=12, weight="bold"), text_color="#CBD5E1")
         dir_label.grid(row=10, column=0, padx=16, pady=(2, 2), sticky="w")
 
-        self.dir_entry = ctk.CTkEntry(self, placeholder_text="Đường dẫn thư mục...", fg_color="#1E293B", border_color="#334155")
+        self.dir_entry = ctk.CTkEntry(self, placeholder_text="Folder path...", fg_color="#1E293B", border_color="#334155")
         self.dir_entry.grid(row=11, column=0, padx=16, pady=2, sticky="ew")
         self.dir_entry.insert(0, r"d:\Canon 5D2\2026_08_02")
 
         browse_btn = ctk.CTkButton(
             self, 
-            text="🔍 Chọn Thư Mục Disk", 
+            text="🔍 Browse Folder", 
             command=self._handle_browse,
             fg_color="#1E293B", 
             hover_color="#334155",
@@ -111,10 +111,10 @@ class SidebarFrame(ctk.CTkFrame):
         )
         browse_btn.grid(row=12, column=0, padx=16, pady=4, sticky="ew")
 
-        # 1-Click Run Analysis Button (Cyan Accent)
+        # 1-Click Run Analysis Button
         self.btn_analyze = ctk.CTkButton(
             self, 
-            text="⚡ BẮT ĐẦU PHÂN TÍCH TỔNG THỂ\n(Laplacian, EXIF, TQI & AI Vision)", 
+            text="⚡ START FULL AI ANALYSIS\n(Laplacian, EXIF, TQI & AI Vision)", 
             command=self._handle_analysis,
             font=ctk.CTkFont(size=12, weight="bold"),
             fg_color="#06B6D4", 
@@ -129,12 +129,12 @@ class SidebarFrame(ctk.CTkFrame):
         separator3.grid(row=14, column=0, sticky="ew", padx=16, pady=4)
 
         # 4. Filters & Export Options
-        filter_title = ctk.CTkLabel(self, text="📤 Tùy Chọn Xuất Ảnh:", font=ctk.CTkFont(weight="bold", size=12), text_color="#38BDF8")
+        filter_title = ctk.CTkLabel(self, text="📤 Export Options:", font=ctk.CTkFont(weight="bold", size=12), text_color="#38BDF8")
         filter_title.grid(row=15, column=0, padx=16, pady=(4, 2), sticky="w")
 
         self.stars_dropdown = ctk.CTkOptionMenu(
             self,
-            values=["Tất cả sao", ">= ★3 Sao", ">= ★4 Sao", "chỉ ★5 Sao"],
+            values=["All Ratings", ">= ★3 Stars", ">= ★4 Stars", "Only ★5 Stars"],
             variable=self.min_stars_val,
             fg_color="#1E293B",
             button_color="#334155"
@@ -150,10 +150,10 @@ class SidebarFrame(ctk.CTkFrame):
         )
         self.tqi_dropdown.grid(row=17, column=0, padx=16, pady=3, sticky="ew")
 
-        # Export Button (Emerald Accent)
+        # Export Button
         self.btn_export = ctk.CTkButton(
             self,
-            text="🚀 Xuất Ảnh Đạt Chuẩn",
+            text="🚀 Export Qualified Photos",
             command=self._handle_export,
             font=ctk.CTkFont(size=12, weight="bold"),
             fg_color="#10B981",
@@ -164,7 +164,7 @@ class SidebarFrame(ctk.CTkFrame):
         self.btn_export.grid(row=18, column=0, padx=16, pady=(8, 16), sticky="ew")
 
     def _handle_browse(self):
-        selected = filedialog.askdirectory(title="Chọn Thư Mục Ảnh Gốc")
+        selected = filedialog.askdirectory(title="Select Source Image Directory")
         if selected:
             self.dir_entry.delete(0, tk.END)
             self.dir_entry.insert(0, selected)

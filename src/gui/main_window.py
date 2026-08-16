@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Cửa sổ chính Desktop App (VisionCurator AI - Canon 5D Mark II Studio)
+src/gui/main_window.py - Main Window Desktop Application (English UI)
 """
 
 import os
@@ -24,7 +24,7 @@ from src.gui.sidebar import SidebarFrame
 from src.gui.photo_list_view import PhotoListView
 from src.gui.preview_panel import PreviewPanel
 
-# Cấu hình CustomTkinter Slate Dark Theme chuẩn Mockup
+# Appearance Theme
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("dark-blue")
 
@@ -38,7 +38,7 @@ def check_photo_selection_status(base_name, folder_name="2026_08_02"):
     elif os.path.exists(image_selected_jpg):
         return "✅ ImageSelected"
     else:
-        return "⚪ Chưa chọn"
+        return "⚪ Unselected"
 
 class MainWindow(ctk.CTk):
     def __init__(self):
@@ -66,7 +66,7 @@ class MainWindow(ctk.CTk):
         )
         self.sidebar.grid(row=0, column=0, sticky="nsew")
 
-        # 2. Main Container Frame (Obsidian Dark Theme)
+        # 2. Main Container Frame
         self.main_container = ctk.CTkFrame(self, corner_radius=12, fg_color="#0F172A")
         self.main_container.grid(row=0, column=1, padx=12, pady=12, sticky="nsew")
         self.main_container.grid_columnconfigure(0, weight=3)
@@ -97,7 +97,7 @@ class MainWindow(ctk.CTk):
         self.status_frame.grid(row=1, column=0, columnspan=2, sticky="ew", padx=0, pady=0)
         self.status_frame.grid_columnconfigure(0, weight=1)
 
-        self.status_label = ctk.CTkLabel(self.status_frame, text="⚡ VisionCurator AI Sẵn sàng thực thi.", anchor="w", text_color="#94A3B8")
+        self.status_label = ctk.CTkLabel(self.status_frame, text="⚡ VisionCurator AI Ready.", anchor="w", text_color="#94A3B8")
         self.status_label.grid(row=0, column=0, padx=16, pady=5, sticky="w")
 
         self.progressbar = ctk.CTkProgressBar(self.status_frame, width=220, progress_color="#06B6D4", fg_color="#1E293B")
@@ -114,7 +114,7 @@ class MainWindow(ctk.CTk):
 
     def _load_photos_list(self):
         if not os.path.exists(self.selected_dir):
-            self.status_label.configure(text=f"❌ Thư mục không tồn tại: {self.selected_dir}")
+            self.status_label.configure(text=f"❌ Directory not found: {self.selected_dir}")
             return
 
         pairs = scan_photo_pairs(self.selected_dir)
@@ -146,7 +146,7 @@ class MainWindow(ctk.CTk):
             })
 
         self.photo_list_view.populate(self.photos_data, filter_choice=self.sidebar.filter_status_val.get())
-        self.status_label.configure(text=f"📁 Đã nạp {len(self.photos_data)} bộ ảnh từ '{folder_name}'.")
+        self.status_label.configure(text=f"📁 Loaded {len(self.photos_data)} photo pairs from '{folder_name}'.")
 
         if self.photos_data:
             first_photo = self.photos_data[0]
@@ -176,14 +176,14 @@ class MainWindow(ctk.CTk):
         critique_res = generate_dynamic_visual_critique(image_path)
         critique_reason = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
-        details_text = f"📸 TẬP TIN: {base_name}.JPG (Cặp CR2+JPG)\n"
+        details_text = f"📸 FILE: {base_name}.JPG (RAW+JPG Pair)\n"
         details_text += f"--------------------------------------------------\n"
-        details_text += f"🌟 Điểm Kỹ Thuật TQI: {tqi}/100 | Đánh giá: {stars}\n"
-        details_text += f"🎯 Sắc Nét Focal: {sharpness} | Phơi Sáng: {analysis.get('exposureStatus')}\n"
-        details_text += f"📊 Khẩu/Tốc/ISO: {exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}\n"
-        details_text += f"📌 Trạng Thái Tuyển Chọn: {status}\n"
+        details_text += f"🌟 Technical TQI Score: {tqi}/100 | Rating: {stars}\n"
+        details_text += f"🎯 Focal Sharpness: {sharpness} | Exposure: {analysis.get('exposureStatus')}\n"
+        details_text += f"📊 EXIF Meter: {exif.get('aperture', 'N/A')} | {exif.get('shutterSpeed', 'N/A')} | ISO {exif.get('iso', 'N/A')}\n"
+        details_text += f"📌 Selection Status: {status}\n"
         details_text += f"--------------------------------------------------\n"
-        details_text += f"👁️ AI VISION CRITIQUE & BỐ CỤC:\n{critique_reason}\n"
+        details_text += f"👁️ AI VISION CRITIQUE & COMPOSITION:\n{critique_reason}\n"
 
         self.preview_panel.details_textbox.delete("1.0", "end")
         self.preview_panel.details_textbox.insert("1.0", details_text)
@@ -192,12 +192,12 @@ class MainWindow(ctk.CTk):
 
     def _run_full_analysis(self, target_dir):
         if self.is_processing:
-            messagebox.showwarning("Cảnh báo", "Đang có tiến trình phân tích AI chạy!")
+            messagebox.showwarning("Warning", "AI Analysis process is currently running!")
             return
 
         self.selected_dir = target_dir
         self.is_processing = True
-        self.sidebar.btn_analyze.configure(state="disabled", text="⏳ Đang phân tích AI Vision...")
+        self.sidebar.btn_analyze.configure(state="disabled", text="⏳ Running AI Vision Analysis...")
 
         def thread_target():
             pairs = scan_photo_pairs(self.selected_dir)
@@ -206,10 +206,10 @@ class MainWindow(ctk.CTk):
             def progress_callback(idx, count, jpg_path, analysis):
                 base_name = os.path.basename(jpg_path).split('.')[0]
                 critique_res = generate_dynamic_visual_critique(jpg_path)
-                critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
+                critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_text)
 
                 self.after(0, lambda: self.progressbar.set(idx / count))
-                self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision đang nhìn & phân tích: {base_name}.JPG ({idx}/{count})"))
+                self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision Inspecting: {base_name}.JPG ({idx}/{count})"))
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, count, jpg_path, critique_text))
 
             analyzed = analyze_photos_batch_parallel(self.selected_dir, progress_callback=progress_callback)
@@ -220,11 +220,11 @@ class MainWindow(ctk.CTk):
             ai_selections = [
                 {
                     "baseName": p["baseName"],
-                    "title": f"Tác phẩm {p['baseName']}",
-                    "category": "Nhiếp ảnh Canon 5D Mark II",
-                    "composition": p.get("composition", {}).get("description", "Bố cục tự nhiên"),
-                    "lighting": f"Ánh sáng {p.get('exposureStatus')}",
-                    "reason": "Top tác phẩm xuất sắc nhất được AI tuyển chọn trực quan."
+                    "title": f"Masterpiece {p['baseName']}",
+                    "category": "Canon 5D Mark II Photography",
+                    "composition": p.get("composition", {}).get("description", "Natural Composition"),
+                    "lighting": f"Lighting {p.get('exposureStatus')}",
+                    "reason": "Top curated selection by AI Vision."
                 }
                 for p in dedup_res["bestShots"][:5]
             ]
@@ -240,14 +240,14 @@ class MainWindow(ctk.CTk):
 
     def _on_analysis_complete(self):
         self.is_processing = False
-        self.sidebar.btn_analyze.configure(state="normal", text="⚡ BẮT ĐẦU PHÂN TÍCH TỔNG THỂ\n(Laplacian, EXIF, TQI & AI Vision)")
+        self.sidebar.btn_analyze.configure(state="normal", text="⚡ START FULL AI ANALYSIS\n(Laplacian, EXIF, TQI & AI Vision)")
         self.progressbar.set(1.0)
-        self.status_label.configure(text="✅ Hoàn tất phân tích AI Vision & xuất AISelect!")
-        messagebox.showinfo("Thành Công", "Đã hoàn tất phân tích AI Vision 2 Giai Đoạn và xuất tác phẩm sang AISelect!")
+        self.status_label.configure(text="✅ AI Vision Analysis Complete & Exported to AISelect!")
+        messagebox.showinfo("Success", "Completed 2-Stage AI Vision Analysis and exported top picks to AISelect!")
         self._load_photos_list()
 
     def _export_filtered(self):
-        dest_dir = filedialog.askdirectory(title="Chọn Thư Mục Đích Xuất Ảnh")
+        dest_dir = filedialog.askdirectory(title="Select Destination Export Directory")
         if not dest_dir:
             return
 
@@ -262,10 +262,10 @@ class MainWindow(ctk.CTk):
             mode="copy"
         )
 
-        messagebox.showinfo("Xuất Ảnh Thành Công", f"Đã xuất thành công {res['copied']} bộ ảnh xuất sắc sang '{dest_dir}'!")
+        messagebox.showinfo("Export Successful", f"Successfully exported {res['copied']} photo pairs to '{dest_dir}'!")
 
     def _on_delete_photo(self, base_name):
-        if not messagebox.askyesno("Xác Nhận Xóa", f"Bạn có chắc muốn di chuyển cặp file {base_name} vào TrashQuarantine?"):
+        if not messagebox.askyesno("Confirm Quarantine", f"Are you sure you want to move pair {base_name} to TrashQuarantine?"):
             return
 
         root_dir = r"d:\Canon 5D2"
@@ -281,7 +281,7 @@ class MainWindow(ctk.CTk):
         if os.path.exists(cr2_src):
             shutil.move(cr2_src, os.path.join(trash_dir, f"{base_name}.CR2"))
 
-        self.status_label.configure(text=f"🗑️ Đã di chuyển cặp file {base_name} vào TrashQuarantine/{folder_name}")
+        self.status_label.configure(text=f"🗑️ Moved photo pair {base_name} to TrashQuarantine/{folder_name}")
         self._load_photos_list()
 
 if __name__ == "__main__":

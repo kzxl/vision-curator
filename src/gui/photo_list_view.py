@@ -1,5 +1,5 @@
 """
-src/gui/photo_list_view.py - Component hiển thị bảng danh sách ảnh với Treeview (Chuẩn VisionCurator AI UI Theme)
+src/gui/photo_list_view.py - Photo List Table View Component (English UI)
 """
 
 import tkinter as tk
@@ -22,7 +22,7 @@ class PhotoListView(ctk.CTkFrame):
 
         title_list = ctk.CTkLabel(
             title_frame, 
-            text="📊 Danh Sách Ảnh & Chỉ Số Kỹ Thuật TQI", 
+            text="📊 Photo List & TQI Technical Metrics", 
             font=ctk.CTkFont(size=14, weight="bold"),
             text_color="#F8FAFC"
         )
@@ -47,24 +47,24 @@ class PhotoListView(ctk.CTkFrame):
         )
         style.map("Treeview", background=[("selected", "#0891B2")], foreground=[("selected", "#FFFFFF")])
 
-        columns = ("STT", "TênFile", "TrạngThái", "TQI", "ĐộNét", "EXIF", "Sao")
+        columns = ("No", "Filename", "Status", "TQI", "Sharpness", "EXIF", "Rating")
         self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="browse")
 
-        self.tree.heading("STT", text="STT")
-        self.tree.heading("TênFile", text="Tên Tập Tin")
-        self.tree.heading("TrạngThái", text="Trạng Thái Chọn")
+        self.tree.heading("No", text="No.")
+        self.tree.heading("Filename", text="Filename")
+        self.tree.heading("Status", text="Status")
         self.tree.heading("TQI", text="TQI (0-100)")
-        self.tree.heading("ĐộNét", text="Độ Nét Focal")
-        self.tree.heading("EXIF", text="Khẩu / Tốc / ISO / Focal")
-        self.tree.heading("Sao", text="Đánh Giá")
+        self.tree.heading("Sharpness", text="Focal Sharpness")
+        self.tree.heading("EXIF", text="Aperture / Shutter / ISO / Focal")
+        self.tree.heading("Rating", text="Rating")
 
-        self.tree.column("STT", width=35, anchor="center")
-        self.tree.column("TênFile", width=105, anchor="w")
-        self.tree.column("TrạngThái", width=125, anchor="center")
+        self.tree.column("No", width=35, anchor="center")
+        self.tree.column("Filename", width=105, anchor="w")
+        self.tree.column("Status", width=125, anchor="center")
         self.tree.column("TQI", width=75, anchor="center")
-        self.tree.column("ĐộNét", width=70, anchor="center")
+        self.tree.column("Sharpness", width=70, anchor="center")
         self.tree.column("EXIF", width=155, anchor="w")
-        self.tree.column("Sao", width=65, anchor="center")
+        self.tree.column("Rating", width=65, anchor="center")
 
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
@@ -84,7 +84,7 @@ class PhotoListView(ctk.CTkFrame):
                     base_name = values[1].replace(".JPG", "").replace(".JPEG", "").strip()
                     self.on_photo_selected(base_name)
 
-    def populate(self, photos_data, filter_choice="Tất cả"):
+    def populate(self, photos_data, filter_choice="All Photos"):
         for item in self.tree.get_children():
             self.tree.delete(item)
         self.item_map.clear()
@@ -97,8 +97,6 @@ class PhotoListView(ctk.CTkFrame):
                 continue
             if "ImageSelected" in filter_choice and "ImageSelected" not in status:
                 continue
-            if "Chưa chọn" in filter_choice and "Chưa chọn" not in status:
-                continue
 
             analysis = photo.get("analysis")
             exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
@@ -108,14 +106,14 @@ class PhotoListView(ctk.CTkFrame):
                 if exif.get("focalLength") and exif.get("focalLength") != "N/A":
                     exif_str += f" | {exif.get('focalLength')}"
             else:
-                exif_str = "Chưa có EXIF"
+                exif_str = "No EXIF"
 
             if analysis:
                 tqi = f"{analysis.get('tqi', 70)}/100"
                 sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
                 stars = "★" * analysis.get("stars", 3)
             else:
-                tqi = "Chưa đo"
+                tqi = "Pending"
                 sharpness = "N/A"
                 stars = "★★★"
 

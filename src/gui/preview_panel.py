@@ -1,5 +1,5 @@
 """
-src/gui/preview_panel.py - Inspector Panel phải: Live Preview, RGB Histogram, Exposure Meter & dHash Grouping
+src/gui/preview_panel.py - Inspector Panel Component (English UI)
 """
 
 import os
@@ -32,18 +32,18 @@ class PreviewPanel(ctk.CTkFrame):
 
         self.delete_btn = ctk.CTkButton(
             self.header_frame,
-            text="🗑️ Cách Ly (Move Trash)",
+            text="🗑️ Move to Trash",
             command=self._handle_delete,
             fg_color="#EF4444",
             hover_color="#DC2626",
-            width=140,
+            width=130,
             height=26,
             font=ctk.CTkFont(size=11, weight="bold"),
             corner_radius=6
         )
         self.delete_btn.grid(row=0, column=1, sticky="e")
 
-        # 2. Main Live Image Container (Height 280px)
+        # 2. Main Live Image Container
         self.image_container = ctk.CTkFrame(self, fg_color="#0F172A", height=280, corner_radius=8)
         self.image_container.grid(row=1, column=0, sticky="nsew", padx=12, pady=4)
         self.image_container.grid_rowconfigure(0, weight=1)
@@ -51,7 +51,7 @@ class PreviewPanel(ctk.CTkFrame):
 
         self.preview_label = ctk.CTkLabel(
             self.image_container, 
-            text="👉 Chọn ảnh ở danh sách bên trái để xem chi tiết\nhoặc thực thi phân tích AI Vision", 
+            text="👉 Select a photo from the left list to inspect\nor start AI Vision analysis", 
             text_color="#64748B"
         )
         self.preview_label.grid(row=0, column=0, padx=10, pady=5)
@@ -60,7 +60,7 @@ class PreviewPanel(ctk.CTkFrame):
         self.histogram_widget = HistogramWidget(self, width=380, height=95)
         self.histogram_widget.grid(row=2, column=0, sticky="ew", padx=12, pady=4)
 
-        # 4. Exposure Meter & EXIF Indicator Bar (Matching Mockup Image)
+        # 4. Exposure Meter & EXIF Indicator Bar
         self.exposure_frame = ctk.CTkFrame(self, fg_color="#0F172A", corner_radius=8)
         self.exposure_frame.grid(row=3, column=0, sticky="ew", padx=12, pady=4)
         self.exposure_frame.grid_columnconfigure(1, weight=1)
@@ -96,7 +96,7 @@ class PreviewPanel(ctk.CTkFrame):
         # 5. Details & AI Selection Notes Box
         self.details_textbox = ctk.CTkTextbox(self, font=ctk.CTkFont(family="Consolas", size=11), fg_color="#0F172A", text_color="#E2E8F0")
         self.details_textbox.grid(row=4, column=0, sticky="nsew", padx=12, pady=(4, 10))
-        self.details_textbox.insert("1.0", "💡 Đang chờ chọn bức ảnh để hiển thị chỉ số TQI 0-100, dHash Duplicate Grouping & AI Vision Critique...\n")
+        self.details_textbox.insert("1.0", "💡 Select any photo to display TQI metrics, EXIF info, dHash duplicate grouping & AI Vision Critique...\n")
 
         self.current_ctk_image = None
 
@@ -109,7 +109,7 @@ class PreviewPanel(ctk.CTkFrame):
             self.current_base_name = base_name
 
         if not os.path.exists(image_path):
-            self.preview_label.configure(image=None, text="❌ File ảnh không tồn tại!")
+            self.preview_label.configure(image=None, text="❌ Image file not found!")
             return
 
         try:
@@ -122,11 +122,11 @@ class PreviewPanel(ctk.CTkFrame):
 
             self.histogram_widget.draw_histogram(image_path)
         except Exception as e:
-            self.preview_label.configure(image=None, text=f"❌ Lỗi tải ảnh: {e}")
+            self.preview_label.configure(image=None, text=f"❌ Image loading error: {e}")
 
     def update_processing_image_realtime(self, current_idx, total_count, image_path, critique_info=None):
         file_name = os.path.basename(image_path)
-        self.title_preview.configure(text=f"🔄 Đang xử lý: {file_name} ({current_idx}/{total_count})")
+        self.title_preview.configure(text=f"🔄 Processing: {file_name} ({current_idx}/{total_count})")
         self.render_image(image_path)
 
         if critique_info:
