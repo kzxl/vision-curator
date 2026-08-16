@@ -239,6 +239,12 @@ class PhotoListView(ctk.CTkFrame):
 
             self.filtered_photos.append(photo)
             exif = photo.get("exif") or (analysis.get("exif") if analysis else {})
+            if exif:
+                exif_str = f"{exif.get('aperture', 'f/4')} | {exif.get('shutterSpeed', '1/160s')} | ISO {exif.get('iso', '100')}"
+                if exif.get("focalLength") and exif.get("focalLength") != "N/A":
+                    exif_str += f" | {exif.get('focalLength')}"
+            else:
+                exif_str = "f/4 | 1/160s | ISO 100"
 
             # 1. Populate Treeview
             row_id = self.tree.insert("", "end", values=(
