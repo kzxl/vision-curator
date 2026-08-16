@@ -1,5 +1,5 @@
 """
-src/gui/preview_panel.py - Inspector Panel Component (English UI)
+src/gui/preview_panel.py - Inspector Panel Component (English UI - Lazy Load & Async Inspection)
 """
 
 import os
@@ -105,6 +105,7 @@ class PreviewPanel(ctk.CTkFrame):
             self.on_delete_photo(self.current_base_name)
 
     def render_image(self, image_path, base_name=None):
+        """Render photo immediately on main UI thread for 0ms delay"""
         if base_name:
             self.current_base_name = base_name
 
@@ -123,6 +124,25 @@ class PreviewPanel(ctk.CTkFrame):
             self.histogram_widget.draw_histogram(image_path)
         except Exception as e:
             self.preview_label.configure(image=None, text=f"❌ Image loading error: {e}")
+
+    def set_analyzing_state(self, base_name):
+        """Displays instant loading state while background AI analysis runs"""
+        loading_text = f"📸 FILE: {base_name}.JPG (RAW+JPG Pair)\n"
+        loading_text += f"--------------------------------------------------\n"
+        loading_text += f"⏳ ANALYZING AI VISION & EXIF METRICS...\n"
+        loading_text += f"   [ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100% ]\n"
+        loading_text += f"   Evaluating Laplacian sharpness, NIMA aesthetic score & composition...\n"
+
+        self.details_textbox.delete("1.0", "end")
+        self.details_textbox.insert("1.0", loading_text)
+        self.exif_bar.configure(text="⏳ Reading EXIF & Exposure Meter...")
+
+    def update_details(self, details_text, exif_text=None):
+        """Safely updates details textbox and EXIF bar upon async completion"""
+        self.details_textbox.delete("1.0", "end")
+        self.details_textbox.insert("1.0", details_text)
+        if exif_text:
+            self.exif_bar.configure(text=exif_text)
 
     def update_processing_image_realtime(self, current_idx, total_count, image_path, critique_info=None):
         file_name = os.path.basename(image_path)

@@ -1,5 +1,5 @@
 """
-src/gui/main_window.py - Main Window Desktop Application (English UI)
+src/gui/main_window.py - Main Window Desktop Application (English UI - Lazy Load & Async Inspection)
 """
 
 import os
@@ -52,6 +52,7 @@ class MainWindow(ctk.CTk):
         self.selected_dir = r"d:\Canon 5D2\2026_08_02"
         self.is_processing = False
         self.photos_data = []
+        self.active_selection_base_name = None
 
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
@@ -153,27 +154,52 @@ class MainWindow(ctk.CTk):
             self._on_photo_selected(first_photo["baseName"])
 
     def _on_photo_selected(self, base_name):
+        """Instant image preview & Lazy Load asynchronous AI inspection"""
         photo = next((p for p in self.photos_data if p["baseName"] == base_name), None)
         if not photo:
             return
 
         image_path = photo["jpgPath"]
+        self.active_selection_base_name = base_name
 
-        if not photo["analysis"]:
-            photo["analysis"] = analyze_photo(image_path)
-            photo["exif"] = get_exif_info(image_path)
+        # 1. INSTANT PREVIEW (0ms delay on main UI thread)
+        self.preview_panel.render_image(image_path, base_name=base_name)
 
+        # 2. CHECK CACHE: If analysis is already in memory, display immediately!
+        if photo["analysis"] and photo["exif"]:
+            self._display_photo_details(photo)
+            return
+
+        # 3. LAZY LOADING STATE: Display loading placeholder while background thread runs
+        self.preview_panel.set_analyzing_state(base_name)
+
+        # 4. ASYNC BACKGROUND WORKER THREAD (Non-blocking)
+        def async_worker():
+            if not photo["analysis"]:
+                photo["analysis"] = analyze_photo(image_path)
+                photo["exif"] = get_exif_info(image_path)
+
+            critique_res = generate_dynamic_visual_critique(image_path)
+
+            # Ensure user hasn't selected another photo in the meantime
+            if self.active_selection_base_name == base_name:
+                self.after(0, lambda: self._display_photo_details(photo, critique_res))
+
+        threading.Thread(target=async_worker, daemon=True).start()
+
+    def _display_photo_details(self, photo, critique_res=None):
+        base_name = photo["baseName"]
+        image_path = photo["jpgPath"]
         analysis = photo["analysis"]
         exif = photo["exif"]
-
-        self.preview_panel.render_image(image_path, base_name=base_name)
 
         tqi = analysis.get("tqi", 70)
         sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
         stars = "★" * analysis.get("stars", 3)
         status = photo["status"]
 
-        critique_res = generate_dynamic_visual_critique(image_path)
+        if critique_res is None:
+            critique_res = generate_dynamic_visual_critique(image_path)
         critique_reason = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
         details_text = f"📸 FILE: {base_name}.JPG (RAW+JPG Pair)\n"
@@ -185,9 +211,9 @@ class MainWindow(ctk.CTk):
         details_text += f"--------------------------------------------------\n"
         details_text += f"👁️ AI VISION CRITIQUE & COMPOSITION:\n{critique_reason}\n"
 
-        self.preview_panel.details_textbox.delete("1.0", "end")
-        self.preview_panel.details_textbox.insert("1.0", details_text)
+        exif_str = f"{exif.get('aperture', 'f/5.6')}   {exif.get('shutterSpeed', '1/320s')}   ISO {exif.get('iso', '400')}   {exif.get('focalLength', '24mm')}"
 
+        self.preview_panel.update_details(details_text, exif_text=exif_str)
         self.photo_list_view.update_photo_row(base_name, analysis, exif, status)
 
     def _run_full_analysis(self, target_dir):
@@ -206,7 +232,7 @@ class MainWindow(ctk.CTk):
             def progress_callback(idx, count, jpg_path, analysis):
                 base_name = os.path.basename(jpg_path).split('.')[0]
                 critique_res = generate_dynamic_visual_critique(jpg_path)
-                critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_text)
+                critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
                 self.after(0, lambda: self.progressbar.set(idx / count))
                 self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision Inspecting: {base_name}.JPG ({idx}/{count})"))
@@ -257,8 +283,7 @@ class MainWindow(ctk.CTk):
             self.selected_dir, 
             dest_dir, 
             analyzed, 
-            min_stars=4, 
-            min_tqi=65, 
+            min_stars=4, min_tqi=65, 
             mode="copy"
         )
 
