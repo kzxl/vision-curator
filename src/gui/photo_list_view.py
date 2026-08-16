@@ -1,12 +1,11 @@
-"""
-src/gui/photo_list_view.py - Photo View Component (Supports Dual Mode: Visual Thumbnail Grid vs Detailed Treeview List)
-"""
-
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 import tkinter as tk
 from tkinter import ttk
 import customtkinter as ctk
+from src.core.thumbnail_manager import get_or_create_thumbnail
 
 class PhotoListView(ctk.CTkFrame):
     def __init__(self, master, on_photo_selected=None):
@@ -19,6 +18,8 @@ class PhotoListView(ctk.CTkFrame):
         self.current_view_mode = "grid" # "grid" or "list"
         self.selected_base_name = None
         self.ctk_images_cache = {}  # Retain references to PIL/CTk images
+        self.thumb_executor = ThreadPoolExecutor(max_workers=6)
+        self.render_generation_id = 0
 
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -180,6 +181,9 @@ class PhotoListView(ctk.CTkFrame):
         col_count = 3
         card_idx = 0
 
+        self.render_generation_id += 1
+        current_gen = self.render_generation_id
+
         self.filtered_photos = []
         for photo in photos_data:
             base_name = photo["baseName"]
@@ -271,20 +275,16 @@ class PhotoListView(ctk.CTkFrame):
                 )
                 star_tag.grid(row=0, column=1, sticky="e")
 
-            # Thumbnail Image
+            # Thumbnail Image Placeholder
             jpg_path = photo["jpgPath"]
             img_label = ctk.CTkLabel(card, text="🖼️", text_color="#64748B", height=115)
             img_label.grid(row=1, column=0, padx=6, pady=2, sticky="ew")
 
-            if os.path.exists(jpg_path):
-                try:
-                    pil_img = Image.open(jpg_path)
-                    pil_img.thumbnail((190, 115))
-                    ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
-                    self.ctk_images_cache[base_name] = ctk_img
-                    img_label.configure(image=ctk_img, text="")
-                except Exception:
-                    pass
+            # Asynchronous multi-threaded thumbnail fetch
+            if base_name in self.ctk_images_cache:
+                img_label.configure(image=self.ctk_images_cache[base_name], text="")
+            else:
+                self.thumb_executor.submit(self._async_load_thumbnail, current_gen, base_name, jpg_path, img_label)
 
             # Badge Bar (Stars & Sharpness Pill)
             badge_frame = ctk.CTkFrame(card, fg_color="transparent")
@@ -361,3 +361,17 @@ class PhotoListView(ctk.CTkFrame):
 
             card_dict["sharp_pill"].configure(text=f"Sharp: {sharpness}")
             card_dict["stars_lbl"].configure(text=stars)
+
+    def _async_load_thumbnail(self, gen_id, base_name, jpg_path, img_label):
+        """Worker chạy ngầm trên ThreadPoolExecutor tải thumbnail và bắn về luồng UI chính"""
+        try:
+            pil_thumb = get_or_create_thumbnail(jpg_path)
+            if pil_thumb and gen_id == self.render_generation_id:
+                def _apply():
+                    if gen_id == self.render_generation_id and img_label.winfo_exists():
+                        ctk_img = ctk.CTkImage(light_image=pil_thumb, dark_image=pil_thumb, size=pil_thumb.size)
+                        self.ctk_images_cache[base_name] = ctk_img
+                        img_label.configure(image=ctk_img, text="")
+                self.after(0, _apply)
+        except Exception:
+            pass
