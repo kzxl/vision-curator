@@ -227,10 +227,11 @@ class MainWindow(ctk.CTk):
                 analysis = None
                 exif = {}
 
+            preview_path = pair["jpgPath"] if pair["jpgPath"] else pair["cr2Path"]
             self.photos_data.append({
                 "stt": idx,
                 "baseName": base_name,
-                "jpgPath": pair["jpgPath"],
+                "jpgPath": preview_path,
                 "cr2Path": pair["cr2Path"],
                 "status": status,
                 "analysis": analysis,

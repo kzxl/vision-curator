@@ -10,6 +10,7 @@ from tkinter import messagebox
 import customtkinter as ctk
 from src.gui.histogram_widget import HistogramWidget
 from src.gui.zoom_viewer import ZoomViewerWindow
+from src.core.thumbnail_manager import load_image_auto
 
 class PreviewPanel(ctk.CTkFrame):
     def __init__(self, master, on_delete_photo=None, on_promote_ai_select=None):
@@ -180,7 +181,11 @@ class PreviewPanel(ctk.CTkFrame):
             return
 
         try:
-            pil_img = Image.open(image_path)
+            pil_img = load_image_auto(image_path)
+            if pil_img is None:
+                self.preview_label.configure(image=None, text="❌ Cannot decode image preview!")
+                return
+
             pil_img.thumbnail((440, 250))
             
             ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)

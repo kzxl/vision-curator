@@ -12,27 +12,58 @@ def scan_photo_pairs(dir_path):
         print(f"❌ Thư mục không tồn tại: {dir_path}")
         return []
 
-    files = os.listdir(dir_path)
     pairs_map = {}
 
-    for file_name in files:
-        full_path = os.path.join(dir_path, file_name)
-        if not os.path.isfile(full_path):
-            continue
+    # 1. Quét thư mục chính và các thư mục con cấp 1 (như JPG/ và RAW/)
+    scan_dirs = [dir_path]
+    try:
+        for item in os.listdir(dir_path):
+            sub_path = os.path.join(dir_path, item)
+            if os.path.isdir(sub_path) and item.upper() in ["JPG", "RAW", "JPEG"]:
+                scan_dirs.append(sub_path)
+    except Exception:
+        pass
 
-        base_name, ext = os.path.splitext(file_name)
-        ext_upper = ext.upper()
+    for current_dir in scan_dirs:
+        try:
+            for file_name in os.listdir(current_dir):
+                full_path = os.path.join(current_dir, file_name)
+                if not os.path.isfile(full_path):
+                    continue
 
-        if ext_upper in ['.JPG', '.JPEG', '.CR2']:
-            if base_name not in pairs_map:
-                pairs_map[base_name] = {"baseName": base_name, "jpgPath": None, "cr2Path": None}
+                base_name, ext = os.path.splitext(file_name)
+                ext_upper = ext.upper()
 
-            if ext_upper in ['.JPG', '.JPEG']:
-                pairs_map[base_name]["jpgPath"] = full_path
-            elif ext_upper == '.CR2':
-                pairs_map[base_name]["cr2Path"] = full_path
+                if ext_upper in ['.JPG', '.JPEG', '.PNG', '.CR2', '.CR3']:
+                    if base_name not in pairs_map:
+                        pairs_map[base_name] = {"baseName": base_name, "jpgPath": None, "cr2Path": None}
 
-    return [p for p in pairs_map.values() if p["jpgPath"] is not None]
+                    if ext_upper in ['.JPG', '.JPEG', '.PNG']:
+                        pairs_map[base_name]["jpgPath"] = full_path
+                    elif ext_upper in ['.CR2', '.CR3']:
+                        pairs_map[base_name]["cr2Path"] = full_path
+        except Exception:
+            pass
+
+    # 2. Nếu không tìm thấy file nào ở cấp trên nhưng có chứa các thư mục con (ví dụ ImageSelected/2023_03_20)
+    if not pairs_map:
+        for root, _, files in os.walk(dir_path):
+            if ".git" in root or ".curation" in root or "Trash" in root:
+                continue
+            for file_name in files:
+                base_name, ext = os.path.splitext(file_name)
+                ext_upper = ext.upper()
+                if ext_upper in ['.JPG', '.JPEG', '.PNG', '.CR2', '.CR3']:
+                    full_path = os.path.join(root, file_name)
+                    if base_name not in pairs_map:
+                        pairs_map[base_name] = {"baseName": base_name, "jpgPath": None, "cr2Path": None}
+                    if ext_upper in ['.JPG', '.JPEG', '.PNG']:
+                        pairs_map[base_name]["jpgPath"] = full_path
+                    elif ext_upper in ['.CR2', '.CR3']:
+                        pairs_map[base_name]["cr2Path"] = full_path
+
+    # Trả về danh sách tất cả các cặp ảnh (có JPG, có CR2 hoặc có cả hai)
+    return list(pairs_map.values())
 
 def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
     raw_dir = os.path.join(output_dir, "RAW")

@@ -7,6 +7,7 @@ import os
 from PIL import Image, ImageTk
 import tkinter as tk
 import customtkinter as ctk
+from src.core.thumbnail_manager import load_image_auto
 
 class ZoomViewerWindow(ctk.CTkToplevel):
     def __init__(self, master, image_path, base_name="", exif_text="", analysis=None):
@@ -17,7 +18,7 @@ class ZoomViewerWindow(ctk.CTkToplevel):
         self.exif_text = exif_text
         self.analysis = analysis or {}
 
-        self.title(f"🔍 Pixel Sharpness Inspector - {self.base_name}.JPG (100% 1:1 Zoom)")
+        self.title(f"🔍 Pixel Sharpness Inspector - {self.base_name} (100% 1:1 Zoom)")
         self.geometry("1100x750")
         self.minsize(800, 600)
         self.configure(fg_color="#0B1120")
@@ -150,7 +151,7 @@ class ZoomViewerWindow(ctk.CTkToplevel):
             return
 
         try:
-            self.pil_original = Image.open(self.image_path)
+            self.pil_original = load_image_auto(self.image_path)
             self._fit_to_screen()
         except Exception as e:
             print(f"⚠️ Không thể mở ảnh {self.image_path}: {e}")
