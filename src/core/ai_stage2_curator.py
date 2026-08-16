@@ -11,7 +11,13 @@ from datetime import datetime
 from ultralytics import YOLO
 from src.core.photo_analyzer import analyze_photo
 
-YOLO_MODEL = YOLO("yolov8n.pt")
+_YOLO_MODEL = None
+
+def get_yolo_model():
+    global _YOLO_MODEL
+    if _YOLO_MODEL is None:
+        _YOLO_MODEL = YOLO("yolov8n.pt")
+    return _YOLO_MODEL
 
 CLASS_NAME_MAP_VI = {
     "person": "Con người / Chân dung (Portrait)",
@@ -52,7 +58,8 @@ def detect_ai_objects(file_path):
         img = cv2.imread(file_path)
         is_flower = detect_floral_botanical_features(img)
 
-        results = YOLO_MODEL.predict(file_path, verbose=False, conf=0.25)
+        model = get_yolo_model()
+        results = model.predict(file_path, verbose=False, conf=0.25)
         detected_items = []
 
         if results and len(results) > 0:

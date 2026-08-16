@@ -607,7 +607,15 @@ def analyze_photo(file_path):
     }
 
 def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, folder_path=None):
+    if isinstance(pairs, str):
+        folder_path = pairs
+        from src.core.photo_exporter import scan_photo_pairs
+        pairs = scan_photo_pairs(pairs)
+
     total = len(pairs)
+    if total == 0:
+        return []
+
     results = [None] * total
 
     db_data = load_folder_db(folder_path) if folder_path else {"records": {}}
@@ -627,7 +635,11 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
 
     if pairs_to_process:
         def _worker(idx, pair):
-            res = analyze_photo(pair["jpgPath"])
+            try:
+                res = analyze_photo(pair["jpgPath"])
+            except Exception as e:
+                print(f"⚠️ Lỗi phân tích ảnh {pair.get('jpgPath')}: {e}")
+                res = {"fileName": os.path.basename(pair["jpgPath"]), "tqi": 50, "stars": 3, "sharpnessScore": 0, "effectiveSharpness": 0}
             res_pair = {**res, "pair": pair}
             if progress_callback:
                 progress_callback(idx + 1, total, pair["jpgPath"], res_pair)
@@ -645,4 +657,4 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
         if folder_path:
             save_folder_db(folder_path, {"records": records_cache})
 
-    return results
+    return [r for r in results if r is not None]
