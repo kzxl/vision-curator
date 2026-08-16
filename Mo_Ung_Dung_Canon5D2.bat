@@ -1,22 +1,54 @@
 @echo off
-title Canon 5D Mark II - AI Photo Studio
+title VisionCurator AI - Canon 5D Mark II Studio
 color 0A
+
 echo =========================================================================
-echo    CANON 5D MARK II - AI PHOTO STUDIO (DESKTOP APP PORTABLE)
+echo    VISIONCURATOR AI - CANON 5D MARK II STUDIO (DESKTOP APP)
 echo =========================================================================
 echo.
-echo [1/2] Dang kiem tra va khoi tao thu vien phu thuoc...
 
-py -c "import customtkinter, cv2, ultralytics, exifread, imagehash" >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [THONG BAO] Dang tu dong cai dat thu vien phu thuoc (lan dau tien)...
-    py -m pip install -r requirements.txt
+set PYTHON_CMD=
+where python >nul 2>&1
+if %errorlevel% equ 0 (
+    set PYTHON_CMD=python
 ) else (
-    echo [OK] Moi truong Python va 5 Mini-AI da san sang!
+    where py >nul 2>&1
+    if %errorlevel% equ 0 (
+        set PYTHON_CMD=py
+    )
+)
+
+if "%PYTHON_CMD%"=="" (
+    echo [ERROR] Python not found on your system!
+    echo Please install Python 3.10+ and check "Add Python to PATH".
+    echo Download at: https://www.python.org/downloads/
+    echo.
+    pause
+    exit /b 1
+)
+
+echo [1/2] Checking Python environment...
+
+%PYTHON_CMD% -c "import customtkinter, cv2, imagehash, PIL" >nul 2>&1
+if %errorlevel% neq 0 (
+    echo [NOTICE] Installing required libraries for the first time...
+    %PYTHON_CMD% -m pip install -r requirements.txt
+    if %errorlevel% neq 0 (
+        echo [ERROR] Failed to install dependencies. Please check Internet connection.
+        pause
+        exit /b 1
+    )
+) else (
+    echo [OK] Python environment and AI libraries are ready!
 )
 
 echo.
-echo [2/2] Dang mo ung dung Canon 5D Mark II AI Photo Studio...
+echo [2/2] Launching VisionCurator AI Desktop App...
 echo.
 
-start "" pyw app_desktop.py
+%PYTHON_CMD% app_desktop.py
+if %errorlevel% neq 0 (
+    echo.
+    echo [ERROR] Application exited with code %errorlevel%.
+    pause
+)
