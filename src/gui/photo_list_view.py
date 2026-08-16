@@ -1,7 +1,9 @@
 """
-src/gui/photo_list_view.py - Photo List Table View Component (English UI)
+src/gui/photo_list_view.py - Photo View Component (Supports Dual Mode: Visual Thumbnail Grid vs Detailed Treeview List)
 """
 
+import os
+from PIL import Image
 import tkinter as tk
 from tkinter import ttk
 import customtkinter as ctk
@@ -11,24 +13,73 @@ class PhotoListView(ctk.CTkFrame):
         super().__init__(master, corner_radius=12, fg_color="#1E293B")
 
         self.on_photo_selected = on_photo_selected
-        self.item_map = {}  # Map baseName -> tree item id
+        self.item_map = {}          # baseName -> tree item id
+        self.card_map = {}          # baseName -> card frame dict
+        self.photos_cache = []      # Store photo objects
+        self.current_view_mode = "grid" # "grid" or "list"
+        self.selected_base_name = None
+        self.ctk_images_cache = {}  # Retain references to PIL/CTk images
 
         self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
+        # 1. Header Toolbar with Title & View Mode Toggle Buttons
         title_frame = ctk.CTkFrame(self, fg_color="transparent")
         title_frame.grid(row=0, column=0, padx=12, pady=(10, 4), sticky="ew")
         title_frame.grid_columnconfigure(0, weight=1)
 
-        title_list = ctk.CTkLabel(
+        self.title_list = ctk.CTkLabel(
             title_frame, 
-            text="📊 Photo List & TQI Technical Metrics", 
+            text="📊 Photo Gallery & Visual Curation", 
             font=ctk.CTkFont(size=14, weight="bold"),
             text_color="#F8FAFC"
         )
-        title_list.grid(row=0, column=0, sticky="w")
+        self.title_list.grid(row=0, column=0, sticky="w")
 
-        # Treeview styling (Matching Dark Obsidian Slate Theme)
+        # View Mode Toggle Segmented Control Buttons (Matching Mockup Icons)
+        self.toggle_frame = ctk.CTkFrame(title_frame, fg_color="#0F172A", corner_radius=8)
+        self.toggle_frame.grid(row=0, column=1, sticky="e")
+
+        self.btn_grid_mode = ctk.CTkButton(
+            self.toggle_frame,
+            text="田 Grid",
+            width=65,
+            height=26,
+            fg_color="#06B6D4",
+            hover_color="#0891B2",
+            text_color="#0F172A",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            corner_radius=6,
+            command=lambda: self.switch_view_mode("grid")
+        )
+        self.btn_grid_mode.pack(side="left", padx=2, pady=2)
+
+        self.btn_list_mode = ctk.CTkButton(
+            self.toggle_frame,
+            text="≡ List",
+            width=65,
+            height=26,
+            fg_color="transparent",
+            hover_color="#1E293B",
+            text_color="#94A3B8",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            corner_radius=6,
+            command=lambda: self.switch_view_mode("list")
+        )
+        self.btn_list_mode.pack(side="left", padx=2, pady=2)
+
+        # 2. Main Content Container - Scrollable Grid Frame
+        self.grid_container = ctk.CTkScrollableFrame(self, fg_color="#0F172A", corner_radius=8)
+        self.grid_container.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 10))
+        self.grid_container.grid_columnconfigure(0, weight=1)
+        self.grid_container.grid_columnconfigure(1, weight=1)
+        self.grid_container.grid_columnconfigure(2, weight=1)
+
+        # 3. Treeview Table Container (List View)
+        self.table_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.table_frame.grid_rowconfigure(0, weight=1)
+        self.table_frame.grid_columnconfigure(0, weight=1)
+
         style = ttk.Style()
         style.theme_use("clam")
         style.configure(
@@ -48,7 +99,7 @@ class PhotoListView(ctk.CTkFrame):
         style.map("Treeview", background=[("selected", "#0891B2")], foreground=[("selected", "#FFFFFF")])
 
         columns = ("No", "Filename", "Status", "TQI", "Sharpness", "EXIF", "Rating")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="browse")
+        self.tree = ttk.Treeview(self.table_frame, columns=columns, show="headings", selectmode="browse")
 
         self.tree.heading("No", text="No.")
         self.tree.heading("Filename", text="Filename")
@@ -66,15 +117,29 @@ class PhotoListView(ctk.CTkFrame):
         self.tree.column("EXIF", width=155, anchor="w")
         self.tree.column("Rating", width=65, anchor="center")
 
-        scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
+        scrollbar = ttk.Scrollbar(self.table_frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
 
-        self.tree.grid(row=1, column=0, sticky="nsew", padx=(12, 0), pady=(0, 10))
-        scrollbar.grid(row=1, column=1, sticky="ns", padx=(0, 12), pady=(0, 10))
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        scrollbar.grid(row=0, column=1, sticky="ns")
 
-        self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        self.tree.bind("<<TreeviewSelect>>", self._on_tree_select)
 
-    def _on_select(self, event):
+    def switch_view_mode(self, mode):
+        """Switch between Visual Grid Thumbnail View and Table List View"""
+        self.current_view_mode = mode
+        if mode == "grid":
+            self.btn_grid_mode.configure(fg_color="#06B6D4", text_color="#0F172A")
+            self.btn_list_mode.configure(fg_color="transparent", text_color="#94A3B8")
+            self.table_frame.grid_forget()
+            self.grid_container.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 10))
+        else:
+            self.btn_list_mode.configure(fg_color="#06B6D4", text_color="#0F172A")
+            self.btn_grid_mode.configure(fg_color="transparent", text_color="#94A3B8")
+            self.grid_container.grid_forget()
+            self.table_frame.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 10))
+
+    def _on_tree_select(self, event):
         if self.on_photo_selected:
             selected_items = self.tree.selection()
             if selected_items:
@@ -82,12 +147,38 @@ class PhotoListView(ctk.CTkFrame):
                 values = item.get("values")
                 if values and len(values) > 1:
                     base_name = values[1].replace(".JPG", "").replace(".JPEG", "").strip()
-                    self.on_photo_selected(base_name)
+                    self._select_photo_card(base_name)
+
+    def _select_photo_card(self, base_name):
+        self.selected_base_name = base_name
+
+        # Highlight card in grid
+        for name, card_dict in self.card_map.items():
+            frame = card_dict["frame"]
+            if name == base_name:
+                frame.configure(border_color="#22D3EE", border_width=2)
+            else:
+                frame.configure(border_color="#334155", border_width=1)
+
+        if self.on_photo_selected:
+            self.on_photo_selected(base_name)
 
     def populate(self, photos_data, filter_choice="All Photos"):
+        self.photos_cache = photos_data
+        
+        # Clear List Treeview
         for item in self.tree.get_children():
             self.tree.delete(item)
         self.item_map.clear()
+
+        # Clear Grid Cards
+        for child in self.grid_container.winfo_children():
+            child.destroy()
+        self.card_map.clear()
+        self.ctk_images_cache.clear()
+
+        col_count = 3
+        card_idx = 0
 
         for photo in photos_data:
             base_name = photo["baseName"]
@@ -111,12 +202,15 @@ class PhotoListView(ctk.CTkFrame):
             if analysis:
                 tqi = f"{analysis.get('tqi', 70)}/100"
                 sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
-                stars = "★" * analysis.get("stars", 3)
+                stars_count = analysis.get("stars", 3)
+                stars = "★" * stars_count
             else:
                 tqi = "Pending"
                 sharpness = "N/A"
+                stars_count = 3
                 stars = "★★★"
 
+            # 1. Populate Treeview
             row_id = self.tree.insert("", "end", values=(
                 photo["stt"],
                 f"{base_name}.JPG",
@@ -126,10 +220,80 @@ class PhotoListView(ctk.CTkFrame):
                 exif_str,
                 stars
             ))
-
             self.item_map[base_name] = row_id
 
+            # 2. Build Grid Card (Matching UI Mockup)
+            r = card_idx // col_count
+            c = card_idx % col_count
+
+            card = ctk.CTkFrame(
+                self.grid_container, 
+                corner_radius=10, 
+                fg_color="#1E293B", 
+                border_color="#334155", 
+                border_width=1
+            )
+            card.grid(row=r, column=c, padx=6, pady=6, sticky="nsew")
+            card.grid_columnconfigure(0, weight=1)
+
+            # Thumbnail Image
+            jpg_path = photo["jpgPath"]
+            img_label = ctk.CTkLabel(card, text="🖼️", text_color="#64748B", height=130)
+            img_label.grid(row=0, column=0, padx=6, pady=(6, 2), sticky="ew")
+
+            if os.path.exists(jpg_path):
+                try:
+                    pil_img = Image.open(jpg_path)
+                    pil_img.thumbnail((190, 125))
+                    ctk_img = ctk.CTkImage(light_image=pil_img, dark_image=pil_img, size=pil_img.size)
+                    self.ctk_images_cache[base_name] = ctk_img
+                    img_label.configure(image=ctk_img, text="")
+                except Exception:
+                    pass
+
+            # Badge Bar (Stars & Sharpness Pill)
+            badge_frame = ctk.CTkFrame(card, fg_color="transparent")
+            badge_frame.grid(row=1, column=0, padx=8, pady=2, sticky="ew")
+            badge_frame.grid_columnconfigure(0, weight=1)
+
+            stars_lbl = ctk.CTkLabel(badge_frame, text=stars, font=ctk.CTkFont(size=11, weight="bold"), text_color="#F59E0B")
+            stars_lbl.grid(row=0, column=0, sticky="w")
+
+            sharp_pill = ctk.CTkLabel(
+                badge_frame, 
+                text=f"Sharp: {sharpness}", 
+                font=ctk.CTkFont(size=9, weight="bold"),
+                fg_color="#06B6D4",
+                text_color="#0F172A",
+                corner_radius=4,
+                padx=6,
+                pady=1
+            )
+            sharp_pill.grid(row=0, column=1, sticky="e")
+
+            # Bottom Bar (Filename & Camera)
+            bottom_lbl = ctk.CTkLabel(
+                card, 
+                text=f"📷 {base_name}.JPG", 
+                font=ctk.CTkFont(size=10, weight="bold"), 
+                text_color="#94A3B8"
+            )
+            bottom_lbl.grid(row=2, column=0, padx=8, pady=(0, 6), sticky="w")
+
+            # Card Click Events
+            for widget in (card, img_label, badge_frame, stars_lbl, sharp_pill, bottom_lbl):
+                widget.bind("<Button-1>", lambda e, b=base_name: self._select_photo_card(b))
+
+            self.card_map[base_name] = {
+                "frame": card,
+                "sharp_pill": sharp_pill,
+                "stars_lbl": stars_lbl
+            }
+
+            card_idx += 1
+
     def update_photo_row(self, base_name, analysis, exif, status):
+        # Update Treeview List
         if base_name in self.item_map:
             item_id = self.item_map[base_name]
             current_vals = list(self.tree.item(item_id).get("values", []))
@@ -149,3 +313,12 @@ class PhotoListView(ctk.CTkFrame):
             current_vals[6] = stars
 
             self.tree.item(item_id, values=current_vals)
+
+        # Update Grid Card
+        if base_name in self.card_map:
+            card_dict = self.card_map[base_name]
+            sharpness = analysis.get("effectiveSharpness", analysis.get("sharpnessScore", 0))
+            stars = "★" * analysis.get("stars", 3)
+
+            card_dict["sharp_pill"].configure(text=f"Sharp: {sharpness}")
+            card_dict["stars_lbl"].configure(text=stars)
