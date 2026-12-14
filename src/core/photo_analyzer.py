@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from src.core import thresholds
 from src.core import image_stats
 from src.core.photo_exporter import scan_photo_pairs
+from src.core.photo_deduplicator import compute_dhash
 from src.core.nima_aesthetic_engine import evaluate_nima_aesthetic_score
 from src.core.smart_crop_engine import calculate_golden_ratio_smart_crop
 from src.core.emotion_detector import detect_portrait_emotion_and_smile
@@ -633,23 +634,28 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
 
     for idx, pair in enumerate(pairs):
         base_name = pair["baseName"]
-        if base_name in records_cache:
-            cached_res = records_cache[base_name]
-            cached_res_pair = {**cached_res, "pair": pair}
-            results[idx] = cached_res_pair
+        cached_res = records_cache.get(base_name)
+        if cached_res is not None and cached_res.get("dHash"):
+            results[idx] = {**cached_res, "pair": pair}
             if progress_callback:
-                progress_callback(idx + 1, total, pair["previewPath"], cached_res_pair)
+                progress_callback(idx + 1, total, pair["previewPath"], results[idx])
         else:
             pairs_to_process.append((idx, pair))
 
     if pairs_to_process:
         def _worker(idx, pair):
-            try:
-                res = analyze_photo(pair["previewPath"])
-            except Exception as e:
-                print(f"⚠️ Lỗi phân tích ảnh {pair.get('previewPath')}: {e}")
-                res = {"fileName": os.path.basename(pair["previewPath"]), "tqi": thresholds.FALLBACK_TQI_ON_ERROR,
-                       "stars": thresholds.FALLBACK_STARS_ON_ERROR, "sharpnessScore": 0, "effectiveSharpness": 0}
+            res = records_cache.get(pair["baseName"])
+            if res is None:
+                try:
+                    res = analyze_photo(pair["previewPath"])
+                except Exception as e:
+                    print(f"⚠️ Lỗi phân tích ảnh {pair.get('previewPath')}: {e}")
+                    res = {"fileName": os.path.basename(pair["previewPath"]), "tqi": thresholds.FALLBACK_TQI_ON_ERROR,
+                           "stars": thresholds.FALLBACK_STARS_ON_ERROR, "sharpnessScore": 0, "effectiveSharpness": 0}
+            if not res.get("dHash"):
+                dh = compute_dhash(pair["previewPath"])
+                if dh is not None:
+                    res = {**res, "dHash": str(dh)}
             res_pair = {**res, "pair": pair}
             if progress_callback:
                 progress_callback(idx + 1, total, pair["previewPath"], res_pair)

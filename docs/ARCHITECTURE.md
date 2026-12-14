@@ -50,7 +50,7 @@ Three rules keep this graph honest:
 | `categories.py` | Stable subject-category ids, their display labels, and the mapping from detector classes | `PORTRAIT`, `FLORAL`, `PET`, `STILL_LIFE`, `category_of`, `label_of`, `matches` |
 | `thresholds.py` | Name every scoring band, bonus and cut-off the photographer tunes | `SHARPNESS_BLURRY_BELOW`, `NOISE_HIGH_ABOVE`, `TQI_BASE`, `STARS_FIVE_TQI_MIN`, `DUPLICATE_DISTANCE_MAX`, `STAGE2_TQI_MIN` |
 | `image_stats.py` | Reduce a whole frame without materialising a float64 copy of it | `means`, `stddev`, `percentiles` |
-| `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
+| `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, dHash, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
 | `photo_deduplicator.py` | 64-bit dHash clustering (hashes packed into `uint64`, one popcount per seed), best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
 | `photo_exporter.py` | RAW+JPG discovery, filtered export, Lightroom sidecars, Markdown report | `scan_photo_pairs`, `export_filtered_photos`, `export_organized_photos` |
 | `ai_stage2_curator.py` | YOLOv8 subject detection, visual critique, `AISelect` promotion | `detect_ai_objects`, `generate_dynamic_visual_critique`, `process_ai_selection` |
@@ -147,8 +147,9 @@ so the cache survives a schema change to this record.
 `focalAnalysis`, `faceAnalysis`, `colorPalette`, `horizonAnalysis`, `noiseAnalysis`, `bokehAnalysis`,
 `clippingAnalysis`, `colorAnalysis`, `composition`, `nimaAnalysis`, `smartCrop`, `emotionAnalysis`, `exif`.
 
-`analyze_photos_batch_parallel` returns the analysis dict **merged with** `{"pair": pair}` — that merged
-shape is what `deduplicate_photos` and the GUI iterate over.
+`analyze_photos_batch_parallel` returns the analysis dict **merged with** `{"pair": pair, "dHash": "<16 hex chars>"}` —
+that merged shape is what `deduplicate_photos` and the GUI iterate over. The hash is taken in the same worker as the
+analysis and stored on the record, so dedup decodes nothing and a warm cache skips both decodes.
 
 `deduplicate_photos` → `{"clusters": [...], "duplicates": [...], "bestShots": [...]}`; each duplicate carries
 `duplicateOf` and `clusterSize`.
@@ -171,7 +172,7 @@ where `status` is one of `🎨 AISelect`, `✅ ImageSelected`, `⚪ Unselected`.
 
 | Layer | Location | Key | Invalidation |
 | --- | --- | --- | --- |
-| Analysis results | `<session>/.curation_db.json` | `baseName` | delete the file |
+| Analysis results + dHash | `<session>/.curation_db.json` | `baseName` | delete the file |
 | Thumbnails in RAM | `thumbnail_manager._MEM_CACHE` (max 1000) | absolute image path | process restart, `clear_thumbnail_cache` |
 | Thumbnails on disk | `<session>/.curation_thumbnails/thumb_<base>.jpg` | image base name | delete the folder |
 | RAW preview | largest complete embedded JPEG within the first `thumbnail_manager.EMBEDDED_JPEG_SCAN_BYTES` (8 MB) of a TIFF-based RAW | — | — |

@@ -2,11 +2,15 @@
 
 import numpy as np
 import cv2
+import imagehash
 import pytest
+from PIL import Image
 
+from src.core import photo_analyzer
 from src.core.photo_analyzer import (
     NumpyEncoder,
     analyze_photo,
+    analyze_photos_batch_parallel,
     calculate_tqi_score,
     get_exif_info,
     load_folder_db,
@@ -108,3 +112,61 @@ def test_folder_db_round_trip_preserves_numpy_types(tmp_path):
 def test_numpy_encoder_rejects_unknown_types_like_standard_json():
     with pytest.raises(TypeError):
         NumpyEncoder().default(object())
+
+
+# --- dHash folded into the parallel worker ------------------------------------------------
+
+def test_batch_parallel_caches_dhash_with_the_analysis(tmp_path):
+    sharp = _write_gray(tmp_path / "sharp.JPG", _checkerboard())
+    soft = _write_gray(tmp_path / "soft.JPG", cv2.GaussianBlur(_checkerboard(), (41, 41), 0))
+
+    results = analyze_photos_batch_parallel(str(tmp_path))
+
+    assert len(results) == 2
+    for res, path in zip(sorted(results, key=lambda r: r["fileName"]), sorted([sharp, soft])):
+        assert res["dHash"] == str(imagehash.dhash(Image.open(path)))
+
+    stored = load_folder_db(str(tmp_path))["records"]
+    assert sorted(stored) == ["sharp", "soft"]
+    assert all(isinstance(record["dHash"], str) for record in stored.values())
+
+
+def test_warm_cache_needs_neither_analysis_nor_decode(tmp_path, monkeypatch):
+    _write_gray(tmp_path / "sharp.JPG", _checkerboard())
+    first = analyze_photos_batch_parallel(str(tmp_path))
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a warm cache must not decode the frame again")
+
+    monkeypatch.setattr(photo_analyzer, "analyze_photo", forbidden)
+    monkeypatch.setattr(photo_analyzer, "compute_dhash", forbidden)
+
+    second = analyze_photos_batch_parallel(str(tmp_path))
+
+    assert [(r["dHash"], r["filePath"]) for r in second] == [(r["dHash"], r["filePath"]) for r in first]
+
+
+def test_cached_record_without_a_hash_backfills_it_without_reanalysing(tmp_path, monkeypatch):
+    """A .curation_db.json written before the hash was cached still gets one, once."""
+    path = _write_gray(tmp_path / "sharp.JPG", _checkerboard())
+    analysed = []
+    monkeypatch.setattr(photo_analyzer, "analyze_photo", lambda p: analysed.append(p) or {"filePath": p, "tqi": 55})
+    save_folder_db(str(tmp_path), {"records": {"sharp": {"filePath": path, "tqi": 55}}})
+
+    results = analyze_photos_batch_parallel(str(tmp_path))
+
+    assert analysed == []
+    assert results[0]["tqi"] == 55
+    assert results[0]["dHash"] == str(imagehash.dhash(Image.open(path)))
+    assert load_folder_db(str(tmp_path))["records"]["sharp"]["dHash"] == results[0]["dHash"]
+
+
+def test_undecodable_frame_is_left_without_a_hash(tmp_path, monkeypatch):
+    """compute_dhash returns None for a broken file; the record must not claim "None" as a hash."""
+    (tmp_path / "broken.JPG").write_bytes(b"this is not a jpeg")
+    monkeypatch.setattr(photo_analyzer, "analyze_photo", lambda p: {"filePath": p, "tqi": 0})
+
+    results = analyze_photos_batch_parallel(str(tmp_path))
+
+    assert "dHash" not in results[0]
+    assert "dHash" not in load_folder_db(str(tmp_path))["records"]["broken"]

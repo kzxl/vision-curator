@@ -24,6 +24,20 @@ def hamming_distance(hash1, hash2):
         return 999
     return hash1 - hash2
 
+def _resolve_dhash(photo):
+    """
+    Reuse the dHash the analysis worker stored on the record instead of decoding the file again.
+
+    `.curation_db.json` holds `imagehash`'s hex string; a record without one (a serial caller,
+    or a cache written before the hash was cached) still gets the file decoded here.
+    """
+    value = photo.get("dHash")
+    if isinstance(value, imagehash.ImageHash):
+        return value
+    if isinstance(value, str):
+        return imagehash.hex_to_hash(value)
+    return compute_dhash(photo.get("filePath"))
+
 def _pack_hashes(photo_hashes):
     """
     Pack every dHash into one uint64 and list the photos that actually have one.
@@ -50,13 +64,7 @@ def _close_ahead(packed, valid, seed_offset, index, threshold_distance):
 
 def deduplicate_photos(photos_list, threshold_distance=thresholds.DUPLICATE_DISTANCE_MAX):
     """Gom nhóm danh sách ảnh dựa trên dHash chuẩn và điểm số chất lượng"""
-    photo_hashes = []
-    for photo in photos_list:
-        dh = compute_dhash(photo["filePath"])
-        photo_hashes.append({
-            **photo,
-            "dHash": dh
-        })
+    photo_hashes = [{**photo, "dHash": _resolve_dhash(photo)} for photo in photos_list]
 
     packed, valid = _pack_hashes(photo_hashes)
     seed_offset = np.searchsorted(valid, np.arange(len(photo_hashes)), side="right")

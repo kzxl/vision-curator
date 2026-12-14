@@ -215,3 +215,49 @@ def test_close_ahead_only_walks_forward(hashed_frames):
     assert list(_close_ahead(packed, valid, seed_offset, 0, 6)) == [1, 2]
     assert list(_close_ahead(packed, valid, seed_offset, 2, 6)) == []
     assert list(_close_ahead(packed, valid, seed_offset, 1, 6)) == [2]
+
+
+def test_hex_record_hash_round_trips_to_the_same_object():
+    dh = _dhash(0x0123456789abcdef)
+
+    assert photo_deduplicator._resolve_dhash({"dHash": str(dh)}) == dh
+
+
+def test_hex_record_hash_is_reused_instead_of_decoding_the_file(monkeypatch):
+    def never_decodes(path):
+        raise AssertionError("a record that already carries a dHash must not re-decode its file")
+
+    monkeypatch.setattr(photo_deduplicator, "compute_dhash", never_decodes)
+    photos = [
+        {"fileName": "f0", "filePath": "p0", "dHash": str(_dhash(0b0011)), "sharpnessScore": 0, "overallScore": 0},
+        {"fileName": "f1", "filePath": "p1", "dHash": str(_dhash(0b0000)), "sharpnessScore": 1, "overallScore": 1},
+        {"fileName": "f2", "filePath": "p2", "dHash": str(_dhash(0b1111)), "sharpnessScore": 2, "overallScore": 2},
+    ]
+
+    result = deduplicate_photos(photos, 2)
+
+    assert _shape(result)["clusters"] == [["f2", "f1", "f0"]]
+
+
+def test_hex_record_hash_matches_the_file_decoded_result(tmp_path):
+    """A hash carried on the record must cluster exactly like decoding the same frame."""
+    vertical = _gradient("vertical")
+    photos = [
+        _photo(tmp_path, "IMG_1", vertical, 120),
+        _photo(tmp_path, "IMG_2", np.clip(vertical + 4, 0, 255).astype(np.uint8), 40),
+        _photo(tmp_path, "IMG_3", _gradient("horizontal"), 90),
+    ]
+
+    cached = [{**p, "dHash": str(photo_deduplicator.compute_dhash(p["filePath"]))} for p in photos]
+
+    assert _shape(deduplicate_photos(cached)) == _shape(deduplicate_photos(photos))
+
+
+def test_null_record_hash_falls_back_to_decoding_the_file(hashed_frames):
+    frames = hashed_frames([_dhash(0), _dhash(2**64 - 1)])
+    photos = [{**frame, "dHash": None} for frame in frames]
+
+    result = deduplicate_photos(photos)
+
+    assert _shape(result)["clusters"] == [["frame0"], ["frame1"]]
+    assert result["duplicates"] == []
