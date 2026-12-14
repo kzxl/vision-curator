@@ -348,7 +348,9 @@ class MainWindow(ctk.CTk):
             process_ai_selection(folder_name, ai_selections)
 
             for p in analyzed:
-                write_adobe_xmp_sidecar(p["fileName"], p["stars"], p.get("composition", {}).get("description"))
+                sidecar_path = p.get("filePath") or (p.get("pair") or {}).get("jpgPath")
+                if sidecar_path:
+                    write_adobe_xmp_sidecar(sidecar_path, stars=p.get("stars", 3), description=p.get("composition", {}).get("description"))
 
             self.after(0, self._on_analysis_complete)
 
@@ -368,16 +370,17 @@ class MainWindow(ctk.CTk):
             return
 
         analyzed = analyze_photos_batch_parallel(self.selected_dir)
+        photos_data = [{"analysis": p, "pair": p.get("pair")} for p in analyzed]
 
         res = export_filtered_photos(
-            self.selected_dir, 
-            dest_dir, 
-            analyzed, 
-            min_stars=4, min_tqi=65, 
-            mode="copy"
+            dest_dir,
+            photos_data,
+            min_stars=4,
+            min_tqi=65,
+            export_mode="copy"
         )
 
-        messagebox.showinfo("Export Successful", f"Successfully exported {res['copied']} photo pairs to '{dest_dir}'!")
+        messagebox.showinfo("Export Successful", f"Successfully exported {res['copiedFilesCount']} photo pairs to '{dest_dir}'!")
 
     def _on_delete_photo(self, base_name):
         if not messagebox.askyesno("Confirm Quarantine", f"Are you sure you want to move pair {base_name} to TrashQuarantine?"):
