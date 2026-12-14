@@ -1,46 +1,79 @@
 ---
 name: photo-analysis
-description: Phân tích chất lượng kỹ thuật ảnh (độ nét, ánh sáng, tương phản, mờ rung) để chọn ảnh đẹp cho máy DSLR/Canon 5D2.
+description: Analyse technical photo quality (focus, exposure, contrast, motion blur) to shortlist keepers from a Canon 5D Mark II DSLR shoot.
 ---
 
-# Skill Phân Tích Chọn Ảnh Đẹp (Photo Analysis)
+# Photo Analysis Skill
 
-Skill này hướng dẫn Agent và hệ thống phân tích đánh giá chất lượng ảnh dựa trên các chỉ số kỹ thuật nhiếp ảnh thực tế.
+Rules the engine uses to score a frame. The implementation lives in
+[`src/core/photo_analyzer.py`](../../../src/core/photo_analyzer.py); keep this document and that file in sync.
 
-## 1. Tiêu chí đánh giá chất lượng (Metrics)
+## 1. Quality metrics
 
-### A. Độ sắc nét (Sharpness Score)
-- **Phương pháp**: Phân tích độ tương phản vùng biên (Edge Density / Laplacian Variance).
-- **Phân loại**:
-  - `High Sharpness (> 150)`: Ảnh cực nét, chi tiết rõ ràng ở mắt/chủ thể.
-  - `Acceptable (50 - 150)`: Độ nét trung bình, chấp nhận được.
-  - `Blur / Out-of-Focus (< 50)`: Ảnh bị mờ out-focus hoặc rung máy (camera shake).
+### A. Sharpness
 
-### B. Ánh sáng & Phơi sáng (Exposure Score)
-- **Phương pháp**: Phân tích Histogram phân bố độ sáng (Mean Brightness & Std Deviation).
-- **Phân loại**:
-  - `Well Exposed (Dải 70 - 180)`: Ánh sáng hài hòa, không mất chi tiết.
-  - `Underexposed (< 60)`: Ảnh thiếu sáng/tối.
-  - `Overexposed / Blown-out (> 200)`: Ảnh cháy sáng, mất chi tiết vùng highlight.
+- **Method**: Laplacian variance over the full frame, cross-checked against corner patches
+  (`goodFeaturesToTrack`, 80 px windows) so a sharp subject beats a sharp background.
+- **Bands** (`effectiveSharpness`):
+  - `> 150` — `SHARP`: critical focus on the subject, eye detail intact.
+  - `50 – 150` — `MODERATE`: acceptable, inspect at 1:1 before keeping.
+  - `< 50` — `BLURRY`: missed focus or camera shake.
 
-### C. Độ tương phản & Dải động (Dynamic Range)
-- **Phương pháp**: Đo khoảng cách giữa điểm tối nhất (5th percentile) và điểm sáng nhất (95th percentile).
-- **Đánh giá**: Dải tương phản rực rỡ giúp chủ thể nổi bật so với phông nền.
+### B. Exposure
+
+- **Method**: mean luma of the grayscale frame.
+- **Bands**:
+  - `60 – 200` — `NORMAL`.
+  - `< 60` — `UNDEREXPOSED`.
+  - `> 200` — `OVEREXPOSED`.
+
+### C. Contrast and dynamic range
+
+- **Method**: 95th percentile minus 5th percentile, plus the share of pixels at `>= 250` or `<= 5`.
+- **Reject thresholds**: `EXTREME_CLIPPING` when highlights exceed 1.5% **and** shadows exceed 2.0%.
+
+### D. Noise, depth of field, composition
+
+| Signal | Rule |
+| --- | --- |
+| `noiseStatus` | residual after Gaussian blur: `> 7.5` HIGH, `> 4.5` MODERATE, else CLEAN |
+| `dofStyle` | `CREAMY_BOKEH` when subject > 50 and border sharpness < 45% of it; `DEEP_DOF` when border > 75% |
+| `composition.style` | `RULE_OF_THIRDS` at edge mass > 40% on third lines; `SYMMETRIC` under 18% left/right error; `CENTERED` above 35% centre mass |
 
 ---
 
-## 2. Quy trình phân tích từng ảnh
+## 2. TQI and star rating
 
-1. Đọc file preview JPG (đi kèm file RAW CR2).
-2. Trích xuất kích thước và độ sáng trung bình.
-3. Tính điểm độ nét `sharpness_score`.
-4. Gán xếp hạng ban đầu (Rank):
-   - **5 Sao (★5)**: Sharpness > 150 AND Exposure hợp lý (80-170).
-   - **3-4 Sao (★3-4)**: Sharpness (70-150) AND Exposure vừa phải.
-   - **1-2 Sao (★1-2)**: Sharpness < 50 (Cần xem xét loại bỏ).
+`TQI` (Technical Quality Index) starts at **70** and is adjusted by the signals above — up to +25 for focus,
++10 exposure, ±5 clipping/noise/bokeh/eyes/colour, +10 or −15 for the aesthetic score, then clamped to 0–100.
+
+| TQI | Stars |
+| --- | --- |
+| `>= 80` | ★★★★★ |
+| `>= 65` | ★★★★ |
+| `>= 50` | ★★★ |
+| `< 50` and `BLURRY` | ★ |
+| `< 50` otherwise | ★★ |
+
+`isQualityPass` is `stars >= 3`.
 
 ---
 
-## 3. Lệnh gợi ý khi kích hoạt Skill
-- Quét và phân tích nhanh danh sách ảnh bằng Python OpenCV:
-  `py scripts/run_pipeline.py --dir <path>`
+## 3. Per-frame procedure
+
+1. Read the JPG preview that ships with the `.CR2`.
+2. Convert once to grayscale; reuse it for every downstream signal.
+3. Compute sharpness, focal sharpness, face/eye, palette, horizon, noise, bokeh, clipping, saturation.
+4. Derive the aesthetic, crop and emotion sub-scores.
+5. Compose TQI → stars → `isQualityPass`, and store the whole record in `.curation_db.json`.
+
+A frame that cannot be decoded returns an explicit `exposureStatus: "ERROR"` record rather than a score.
+
+---
+
+## 4. Commands
+
+```bash
+python scripts/run_pipeline.py --dir <session-folder>      # Stage 1 scan and filter
+python scripts/photo_pipeline.py --dir <session> --dry-run  # report only
+```

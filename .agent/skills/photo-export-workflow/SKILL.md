@@ -1,40 +1,70 @@
 ---
 name: photo-export-workflow
-description: Quy trình đồng bộ cặp RAW+JPG, gắn tag phơi sáng/độ nét, tổ chức thư mục xuất chất lượng cao và tạo báo cáo tổng hợp.
+description: Sync RAW+JPG pairs, attach exposure/focus tags, write curated folders and Adobe XMP sidecars, and generate the summary report.
 ---
 
-# Skill Quy Trình Phân Loại & Xuất Ảnh Chất Lượng (Photo Export Workflow)
+# Photo Export Workflow Skill
 
-Skill này quy định quy trình chuẩn hóa từ khâu quét tập tin máy ảnh (Canon 5D2 CR2+JPG) cho đến xuất file và tạo cấu trúc lưu giữ chuyên nghiệp.
+The rules from scanning a memory card through writing the curated output. Implementation:
+[`src/core/photo_exporter.py`](../../../src/core/photo_exporter.py) and
+[`src/core/xmp_writer.py`](../../../src/core/xmp_writer.py).
 
-## 1. Đồng bộ cặp file (RAW + JPG Pairing)
+## 1. RAW + JPG pairing
 
-Khi chụp chế độ RAW + JPG:
-- Mỗi bức ảnh có 2 file đồng tên: `IMG_XXXX.CR2` (File gốc RAW) và `IMG_XXXX.JPG` (File xem trước).
-- **Quy tắc vàng**: File JPG dùng để tính toán điểm số phân tích và hash cực nhanh. Khi quyết định phân loại (Select / Duplicate / Discard), **CẢ 2 FILE CR2 VÀ JPG ĐỀU ĐƯỢC DI CHUYỂN CÙNG NHAU**.
+When the camera records RAW+JPG, every frame has two same-named files: `IMG_XXXX.CR2` (the negative) and
+`IMG_XXXX.JPG` (the embedded preview).
+
+- **Pairing rule**: the JPG drives scoring and hashing — it decodes in milliseconds, the CR2 does not.
+- **Golden rule**: on any decision (select / duplicate / discard), **both members move together**. A JPG
+  without its CR2 is a print you can never re-process.
+- Scanning covers the session folder plus `JPG/`, `RAW/` and `JPEG/` sub-folders, and falls back to a
+  recursive walk when the top level holds only sub-folders.
+- `.CR3`, `.JPEG` and `.PNG` are recognised alongside `.CR2` and `.JPG`.
 
 ---
 
-## 2. Cấu trúc thư mục đầu ra (Output Directory Structure)
-
-Sau khi xử lý, dữ liệu được sắp xếp vào thư mục xuất `[TênThưMục]_Curated/`:
+## 2. Output structure
 
 ```
-📁 [TênThưMục]_Curated/
-├── 📁 01_Top_Selected/           <- Các bức ảnh "Best Shot" đạt điểm chất lượng cao nhất
-│   ├── 📁 RAW/                   <- File CR2 gốc
-│   └── 📁 JPG/                   <- File JPG đi kèm
-├── 📁 02_Accepted/               <- Các bức ảnh đạt tiêu chuẩn (không trùng, đủ nét)
-│   ├── 📁 RAW/
-│   └── 📁 JPG/
-├── 📁 03_Duplicates/             <- Các bức ảnh trùng lặp (Burst shots phụ)
-├── 📁 04_Low_Quality/            <- Các ảnh bị mờ out-focus, nhòe rung nặng
-└── 📄 Summary_Report.md          <- Báo cáo tổng hợp số lượng, danh sách chọn
+<library_root>/
+├── ImageSelected/              # Stage 1 technical survivors
+│   ├── RAW/                    #   original .CR2
+│   └── JPG/                    #   matching preview
+├── AISelect/<session>/         # Stage 2 curated keepers
+│   ├── RAW/
+│   ├── JPG/
+│   └── AI_Selection_Notes.md
+└── TrashQuarantine/<session>/  # rejected pairs, still recoverable
 ```
+
+Each export also writes a Markdown report listing every selected frame with TQI, focal sharpness, bokeh and
+noise status, EXIF and the XMP rating.
+
+> The older `[session]_Curated/01_Top_Selected … 04_Low_Quality` layout is obsolete; `.gitignore` still lists
+> `*_Curated/` so historic output stays out of the repository.
 
 ---
 
-## 3. An toàn dữ liệu & Quy trình xuất
-1. Không thay đổi hoặc chỉnh sửa nội dung file RAW gốc.
-2. Hỗ trợ chế độ `--dry-run` trước khi thực hiện di chuyển thực tế.
-3. Xuất file báo cáo Markdown liệt kê chi tiết lý do phân loại từng ảnh.
+## 3. Metadata handoff to Lightroom
+
+For each exported file, a sidecar carries the curation decision so it survives the round trip:
+
+| Field | Source |
+| --- | --- |
+| `xmp:Rating` | star rating, clamped to 1–5 |
+| `xmp:Label` | colour label (defaults to `Purple`) |
+| `dc:subject` | tags — `AI_Selected`, `Canon5D2`, category |
+| `dc:description` | TQI summary |
+
+Writing the sidecar for the JPG also mirrors it onto `<name>.CR2.xmp` when the RAW sibling exists, which is
+what Lightroom Classic reads for a RAW file.
+
+---
+
+## 4. Data safety
+
+1. Never modify the contents of a RAW original — metadata travels in sidecars only.
+2. Run `--dry-run` before any move-mode export.
+3. `copy` is the default; `move` is opt-in and applies to both members of the pair.
+4. Every report records the timestamp, mode, thresholds and destination so a run can be reconstructed later.
+5. Keep `.curation_db.json` with the session folder so a re-run reuses the analysis instead of re-decoding.

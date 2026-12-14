@@ -1,79 +1,202 @@
-# 📸 VisionCurator AI - Canon 5D Mark II Photo Studio
+# VisionCurator AI
 
-**VisionCurator AI** là giải pháp phần mềm thông minh 2 Giai Đoạn (2-Stage Curation Architecture) giúp nhiếp ảnh gia tự động lọc rác kỹ thuật, loại bỏ ảnh trùng lặp burst-shot (dHash 64-bit), đánh giá điểm thẩm mỹ NIMA và tuyển chọn tác phẩm nghệ thuật đỉnh cao từ kho ảnh DSLR Canon 5D Mark II.
+Two-stage curation studio for Canon 5D Mark II photo libraries. It collapses thousands of burst-shot
+`RAW + JPG` pairs into a small set of technically clean, artistically selected frames — and keeps the
+original RAW files untouched.
 
-![VisionCurator Main Dashboard](docs/screenshots/main_dashboard.jpg)
+Stage 1 runs locally with OpenCV and perceptual hashing to discard blurry, mis-exposed and duplicated
+frames. Stage 2 scores what survives for subject, lighting and composition, then promotes the keepers
+to `AISelect/` together with Adobe XMP sidecars so the ratings show up in Lightroom Classic, Photoshop
+and Capture One.
 
----
+- **Desktop app**: CustomTkinter studio with grid/list views, RGB histogram, 1:1 pixel zoom inspector.
+- **CLI**: the same engine drives `scripts/run_pipeline.py` for headless batch runs.
+- **Non-destructive**: photos are copied or moved as RAW+JPG pairs; nothing is ever overwritten.
 
-## 🌟 Tính Năng Nổi Bật (Key Features)
-
-- **🔄 Quy Trình 2 Giai Đoạn (2-Stage SOP Workflow)**:
-  - **Stage 1 (Automated Technical Filter)**: Quét nhanh loại bỏ 80% ảnh mờ out-focus nặng, cháy sáng/tối mịt, và gom nhóm ảnh trùng lặp burst shots. Kết quả lọc đưa vào `ImageSelected/`.
-  - **Stage 2 (AI Visual Critique)**: AI mở trực quan từng tấm ảnh để phân tích ánh sáng (Rembrandt light, Rim light, Side light), thần thái khuôn mặt, đường dẫn bố cục 1/3 và negative space. Kết quả xuất sắc đưa vào `AISelect/`.
-- **🔗 Đồng Bộ RAW+JPG**: Tự động ghép cặp và bảo toàn 100% file RAW gốc (`.CR2`) đi kèm file xem trước (`.JPG`).
-- **⚡ Thuật Toán dHash & Hamming Distance**: Gom nhóm các bức ảnh chụp liên tiếp và tự động chọn ra Best Shot đạt chuẩn kỹ thuật cao nhất.
-- **🎨 Giao Diện Desktop App Chuyên Nghiệp**: Hỗ trợ xem Histogram RGB, phím tắt điều hướng nhanh (`↑`/`↓`/`Delete`), hệ thống Badge nhãn trực quan (`⭐ Best Shot`, `🎨 AISelect`, `⚠️ Soft Focus`) và khởi động siêu tốc nhờ Lazy Loading AI Model.
-
----
-
-## 🖼️ Giao Diện Ứng Dụng (Screenshots)
-
-### 1. Bảng Điều Khiển Chính & Lọc Kỹ Thuật (Main Dashboard)
-![Main Dashboard](docs/screenshots/main_dashboard.jpg)
-
-### 2. Đánh Giá Trực Quan AI & Phân Tích Bố Cục (Stage 2 AI Inspection)
-![Stage 2 AI Inspection](docs/screenshots/ai_detail.jpg)
+Documentation: [Architecture](docs/ARCHITECTURE.md) · [Design standard](docs/DESIGN_STANDARD.md) ·
+[Curation SOP](docs/WORKFLOW.md) · [Agent skills](.agent/skills)
 
 ---
 
-## 📂 Cấu Trúc Dự Án (Project Structure)
+## Table of contents
 
-```
-vision-curator/
-├── 📄 app_desktop.py                 # File chạy chính ứng dụng Desktop GUI
-├── 📄 Start_VisionCurator.bat         # Script khởi chạy nhanh 1-Click trên Windows
-├── 📄 requirements.txt               # Các thư viện phụ thuộc Python
-├── 📄 WORKFLOW.md                    # Quy trình chuẩn SOP 2 Giai Đoạn
-├── 📁 scripts/                       # Bộ công cụ CLI xử lý ảnh tự động
-│   ├── 📄 photo_analyzer.py / .js    # Phân tích sắc nét & bố cục 3x3
-│   ├── 📄 photo_deduplicator.py /.js # Thuật toán dHash 64-bit gom trùng
-│   ├── 📄 photo_exporter.py / .js    # Ghép cặp RAW+JPG & xuất báo cáo
-│   ├── 📄 photo_cleaner.js           # Phát hiện & di chuyển ảnh hỏng vào TrashQuarantine
-│   └── 📄 consolidate_drives.js      # Hợp nhất dữ liệu kho ảnh
-└── 📁 src/                           # Mã nguồn ứng dụng PyQt6 / CustomTkinter
-    ├── 📁 core/                      # Engine phân tích NIMA, Emotion, Crop
-    └── 📁 gui/                       # Các widget giao diện Histogram, Preview
-```
+- [What it does](#what-it-does)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [CLI usage](#cli-usage)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Project layout](#project-layout)
+- [Development](#development)
+- [Known limitations](#known-limitations)
+- [License](#license)
 
 ---
 
-## 🚀 Hướng Dẫn Sử Dụng (Quick Start)
+## What it does
 
-### 1. Chạy Nhanh 1-Click Trên Windows
-Chỉ cần nhấp đôi chuột vào file **`Start_VisionCurator.bat`**. Script sẽ tự động kiểm tra môi trường Python, cài đặt thư viện thiếu và mở ứng dụng!
+### Stage 1 — automated technical filtering
 
-### 2. Chạy Bằng Lệnh Python
+| Signal | Method | Output |
+| --- | --- | --- |
+| Focus / camera shake | Laplacian variance over the full frame plus corner-patch sampling | `sharpnessScore`, `effectiveSharpness` |
+| Exposure | Mean luma banding and percentile spread | `exposureStatus`, `dynamicRange` |
+| Highlight / shadow clipping | Share of pixels at `>= 250` or `<= 5` | `clipStatus` |
+| ISO noise | Residual after Gaussian blur | `noiseStatus` |
+| Depth of field | Border-vs-subject sharpness ratio | `dofStyle` (`CREAMY_BOKEH`, `DEEP_DOF`, …) |
+| Composition | 3x3 edge-mass grid + left/right symmetry error | `style`, `compositionScore` |
+| Duplicate bursts | 64-bit dHash, Hamming distance `<= 6` clusters | `bestShots`, `duplicates` |
+
+Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the signals above, which maps to a
+1–5 star rating written into the XMP sidecar.
+
+### Stage 2 — visual curation
+
+- **YOLOv8** object detection decides the subject category (person, flower, pet, still life) and suppresses
+  known false positives when the colour profile says "botanical".
+- Heuristic sub-scores model the aesthetics literature rather than shipping weights: **NIMA-style aesthetic
+  score** (1.0–10.0), **smile/blink detection** from eye sharpness, and **golden-ratio crop suggestions**
+  for 1:1, 4:5 and 16:9.
+- Frames that clear the bar are copied to `AISelect/<session>/{RAW,JPG}/` next to an
+  `AI_Selection_Notes.md` critique.
+
+### Curation folders
+
+| Folder | Meaning |
+| --- | --- |
+| `ImageSelected/` | Stage 1 survivors, split into `RAW/` and `JPG/` |
+| `AISelect/<session>/` | Stage 2 keepers plus the written critique |
+| `TrashQuarantine/<session>/` | Frames the photographer rejected (recoverable, never deleted) |
+| `<session>/.curation_db.json` | Per-folder analysis cache — re-runs are near instant |
+| `<session>/.curation_thumbnails/` | Disk thumbnail cache (RAM layer on top) |
+
+---
+
+## Requirements
+
+- **Python 3.10+** (developed and tested against 3.12)
+- Windows (the launcher and path handling assume Windows; the core engine is portable)
+- A photo library shot in Canon RAW+JPG; `.CR2`, `.CR3`, `.JPG`, `.JPEG`, `.PNG` are recognised
+
+## Install
+
 ```bash
-# 1. Cài đặt thư viện
-pip install -r requirements.txt
+git clone https://github.com/kzxl/vision-curator.git
+cd vision-curator
+python -m pip install -r requirements.txt
+```
 
-# 2. Khởi chạy giao diện Desktop
+`ultralytics` pulls a large dependency tree. It is only needed for Stage 2 — Stage 1 and the GUI's instant
+preview work without it, and the YOLO weights (`yolov8n.pt`) download on first use.
+
+## Quick start
+
+**One click (Windows)** — double-click `Start_VisionCurator.bat`. It locates `python`/`py`, installs missing
+dependencies and launches the studio.
+
+**From a shell**
+
+```bash
 python app_desktop.py
 ```
 
-### 3. Chạy Bằng Lệnh CLI Batch
-```bash
-# Quét lọc Stage 1 cho 1 thư mục
-node scripts/run_pipeline.js --dir "D:\Canon 5D2\2026_08_02"
+The window opens on the configured source folder. Use **Browse Folder** in the sidebar to point at a
+session directory, then **Start Full AI Analysis**.
 
-# Quét dọn dẹp & di chuyển ảnh hỏng vào TrashQuarantine
+## Configuration
+
+The library location is resolved by `src/core/config.py` in this order — first match wins:
+
+1. Environment variable `VISIONCURATOR_ROOT` (and `VISIONCURATOR_DEFAULT_FOLDER` for the session name)
+2. `.visioncurator.json` in the project root:
+
+   ```json
+   { "library_root": "D:\\Canon 5D2", "default_folder": "2026_08_02" }
+   ```
+
+3. Built-in fallback `d:\Canon 5D2`
+
+`.visioncurator.json` is gitignored, so each machine keeps its own library path.
+
+## CLI usage
+
+```bash
+# Stage 1: technical filter + dedup + export into ImageSelected/
+python scripts/run_pipeline.py --dir "D:\Canon 5D2\2026_08_02"
+
+# Preview what Stage 1 would do without touching files
+python scripts/photo_pipeline.py --dir "D:\Canon 5D2\2026_08_02" --dry-run
+
+# Looser/tighter duplicate threshold (default 6)
+python scripts/photo_pipeline.py --dir "D:\Canon 5D2\2026_08_02" --threshold 8
+
+# Stage 2: AI visual curation into AISelect/
+python scripts/run_ai_stage2.py --dir "2026_08_02"
+
+# Quarantine obviously broken files
 node scripts/photo_cleaner.js --dir "D:\Canon 5D2"
 ```
 
----
+## Keyboard shortcuts
 
-## 📜 Giấy Phép & Bản Quyền (License)
+| Key | Action |
+| --- | --- |
+| `↑` `↓` `←` `→` | Move through the filtered photo list |
+| `Space` | Open the 1:1 pixel zoom inspector |
+| `Delete` | Move the selected RAW+JPG pair to `TrashQuarantine/` |
+| `Grid` / `List` button | Switch between thumbnail cards and the detail table |
 
-Được phát triển bởi **Antigravity AI Vision Team** cho dòng máy ảnh DSLR **Canon 5D Mark II**.
-Lưu trữ công khai tại GitHub: [https://github.com/kzxl/vision-curator](https://github.com/kzxl/vision-curator)
+## Project layout
+
+```
+vision-curator/
+├── app_desktop.py              # GUI entry point
+├── Start_VisionCurator.bat     # Windows launcher (installs deps, starts the app)
+├── requirements.txt            # Runtime dependencies
+├── pyproject.toml              # Package metadata, pytest and ruff configuration
+├── docs/
+│   ├── ARCHITECTURE.md         # Module map, data flow, layering rules
+│   ├── DESIGN_STANDARD.md      # Conventions every change must follow
+│   ├── WORKFLOW.md             # The two-stage curation SOP
+│   └── reports/                # One-off run reports
+├── scripts/
+│   ├── photo_pipeline.py       # Stage 1 implementation (thin CLI over src/core)
+│   ├── run_pipeline.py         # Stage 1 entry point
+│   ├── run_ai_stage2.py        # Stage 2 entry point
+│   ├── photo_cleaner.js        # Legacy Node.js quarantine tool
+│   ├── *.js                    # Legacy Node.js CLI mirror (self-contained)
+│   └── archive/                # One-shot drive consolidation tools, not part of the pipeline
+├── src/
+│   ├── core/                   # Engine: analysis, dedup, export, curation, config
+│   └── gui/                    # CustomTkinter widgets
+└── tests/                      # Engine unit tests, synthetic images only
+```
+
+## Development
+
+```bash
+python -m pip install -e ".[dev]"
+pytest
+```
+
+`tests/` needs no photo library — it builds gradient and checkerboard frames in memory, so the whole
+suite runs in about a second. See [docs/DESIGN_STANDARD.md](docs/DESIGN_STANDARD.md) for the conventions
+new code is expected to follow.
+
+## Known limitations
+
+- The Node.js toolchain in `scripts/` predates the Python engine and duplicates its rules; it still works
+  but does not share code with `src/core`.
+- Scoring thresholds are tuned for Canon 5D Mark II portraits and flowers; other bodies or genres need
+  retuning.
+- `imagehash` dHash runs on the JPG preview, so a corrupt preview can hide a RAW-only duplicate.
+- The GUI and `scripts/*.js` have no automated coverage — manual smoke testing only.
+
+Full list with file references: [docs/ARCHITECTURE.md — known debt](docs/ARCHITECTURE.md#known-debt).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+Maintained for the Canon 5D Mark II library at [github.com/kzxl/vision-curator](https://github.com/kzxl/vision-curator).
