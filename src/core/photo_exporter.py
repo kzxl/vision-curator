@@ -5,6 +5,7 @@ src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục Image
 import os
 import shutil
 from datetime import datetime
+from src.core import formats
 from src.core.xmp_writer import write_adobe_xmp_sidecar
 
 def scan_photo_pairs(dir_path):
@@ -14,12 +15,20 @@ def scan_photo_pairs(dir_path):
 
     pairs_map = {}
 
+    def record(file_name, full_path):
+        base_name, _ = os.path.splitext(file_name)
+        pair = pairs_map.setdefault(base_name, {"baseName": base_name, "jpgPath": None, "cr2Path": None})
+        if formats.is_preview(full_path):
+            pair["jpgPath"] = full_path
+        elif formats.is_raw(full_path):
+            pair["cr2Path"] = full_path
+
     # 1. Quét thư mục chính và các thư mục con cấp 1 (như JPG/ và RAW/)
     scan_dirs = [dir_path]
     try:
         for item in os.listdir(dir_path):
             sub_path = os.path.join(dir_path, item)
-            if os.path.isdir(sub_path) and item.upper() in ["JPG", "RAW", "JPEG"]:
+            if os.path.isdir(sub_path) and formats.is_media_subfolder(item):
                 scan_dirs.append(sub_path)
     except Exception:
         pass
@@ -28,20 +37,8 @@ def scan_photo_pairs(dir_path):
         try:
             for file_name in os.listdir(current_dir):
                 full_path = os.path.join(current_dir, file_name)
-                if not os.path.isfile(full_path):
-                    continue
-
-                base_name, ext = os.path.splitext(file_name)
-                ext_upper = ext.upper()
-
-                if ext_upper in ['.JPG', '.JPEG', '.PNG', '.CR2', '.CR3']:
-                    if base_name not in pairs_map:
-                        pairs_map[base_name] = {"baseName": base_name, "jpgPath": None, "cr2Path": None}
-
-                    if ext_upper in ['.JPG', '.JPEG', '.PNG']:
-                        pairs_map[base_name]["jpgPath"] = full_path
-                    elif ext_upper in ['.CR2', '.CR3']:
-                        pairs_map[base_name]["cr2Path"] = full_path
+                if os.path.isfile(full_path) and formats.is_supported(full_path):
+                    record(file_name, full_path)
         except Exception:
             pass
 
@@ -51,16 +48,9 @@ def scan_photo_pairs(dir_path):
             if ".git" in root or ".curation" in root or "Trash" in root:
                 continue
             for file_name in files:
-                base_name, ext = os.path.splitext(file_name)
-                ext_upper = ext.upper()
-                if ext_upper in ['.JPG', '.JPEG', '.PNG', '.CR2', '.CR3']:
-                    full_path = os.path.join(root, file_name)
-                    if base_name not in pairs_map:
-                        pairs_map[base_name] = {"baseName": base_name, "jpgPath": None, "cr2Path": None}
-                    if ext_upper in ['.JPG', '.JPEG', '.PNG']:
-                        pairs_map[base_name]["jpgPath"] = full_path
-                    elif ext_upper in ['.CR2', '.CR3']:
-                        pairs_map[base_name]["cr2Path"] = full_path
+                full_path = os.path.join(root, file_name)
+                if formats.is_supported(full_path):
+                    record(file_name, full_path)
 
     # Trả về danh sách tất cả các cặp ảnh (có JPG, có CR2 hoặc có cả hai)
     return list(pairs_map.values())
@@ -180,7 +170,7 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         "---",
         "",
         "## 2. Quy Trình Bảo Toàn Dữ Liệu & Đồng Bộ Lightroom",
-        f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{mode_str}** nguyên vẹn cặp RAW gốc (`.CR2`) và xem trước (`.JPG`) vào thư mục `ImageSelected/`.",
+        f"- Toàn bộ ảnh chọn lọc đã được xử lý bằng chế độ **{mode_str}** nguyên vẹn cặp RAW + preview vào thư mục `ImageSelected/`.",
         "- Đã khởi tạo tự động các file Sidecar Metadata Adobe Standard (`.xmp`) chứa Rating Sao & Tag AI để mở trực tiếp trong **Lightroom, Photoshop & Capture One**.",
         ""
     ])

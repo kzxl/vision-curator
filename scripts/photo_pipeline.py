@@ -41,7 +41,7 @@ def main():
     print(f"📁 Thư mục xuất dữ liệu: '{output_dir}'")
     print(f"⚡ Chế độ: {'MÔ PHỎNG (Dry-Run)' if is_dry_run else 'THỰC THI THỰC TẾ (Copy & Analyze)'}\n")
 
-    print("[Bước 1/4] 🔍 Quét các cặp ảnh RAW (.CR2) và preview (.JPG)...")
+    print("[Bước 1/4] 🔍 Quét các cặp ảnh RAW + preview theo src/core/formats.py...")
     pairs = scan_photo_pairs(input_dir)
     print(f"  => Đã tìm thấy {len(pairs)} bộ ảnh.")
 

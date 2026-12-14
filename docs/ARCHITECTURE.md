@@ -46,6 +46,7 @@ Three rules keep this graph honest:
 | Module | Responsibility | Public entry points |
 | --- | --- | --- |
 | `config.py` | Resolve library root and curation folders | `get_library_root`, `default_source_dir`, `image_selected_dir`, `ai_select_dir`, `trash_dir` |
+| `formats.py` | Declare which extensions are previews and RAWs, and find a frame's sibling file | `PREVIEW_EXTENSIONS`, `RAW_EXTENSIONS`, `UNVERIFIED_RAW_EXTENSIONS`, `is_preview`, `is_raw`, `locate_raw`, `locate_preview` |
 | `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
 | `photo_deduplicator.py` | 64-bit dHash clustering, best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
 | `photo_exporter.py` | RAW+JPG discovery, filtered export, Lightroom sidecars, Markdown report | `scan_photo_pairs`, `export_filtered_photos`, `export_organized_photos` |
@@ -53,7 +54,7 @@ Three rules keep this graph honest:
 | `nima_aesthetic_engine.py` | Aesthetic score 1.0–10.0 from colour, composition, purity, exposure | `evaluate_nima_aesthetic_score` |
 | `emotion_detector.py` | Smile / blink signal derived from eye sharpness | `detect_portrait_emotion_and_smile` |
 | `smart_crop_engine.py` | 1:1, 4:5, 16:9 crop rectangles around the subject centre | `calculate_golden_ratio_smart_crop` |
-| `thumbnail_manager.py` | RAM + disk thumbnail cache, embedded JPEG extraction from `.CR2` | `get_or_create_thumbnail`, `load_image_auto`, `clear_thumbnail_cache` |
+| `thumbnail_manager.py` | RAM + disk thumbnail cache, embedded JPEG extraction from a RAW file | `get_or_create_thumbnail`, `load_image_auto`, `clear_thumbnail_cache` |
 | `xmp_writer.py` | Adobe XMP sidecar generation (rating, label, tags, description) | `write_adobe_xmp_sidecar` |
 
 Only `ai_stage2_curator.py` uses a learned model (YOLOv8). `nima_aesthetic_engine.py`,
@@ -173,6 +174,8 @@ analysis cache (which lives inside the folder).
 These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DESIGN_STANDARD.md).
 
 - Paths come from `src/core/config.py`. No drive-letter literals anywhere else.
+- File-format decisions come from `src/core/formats.py`. No other module lists extensions or builds a sibling
+  filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` and verifying it against samples.
 - A function that reads a photo belongs in `src/core`; a function that paints a photo belongs in `src/gui`.
 - Cross-widget calls use the callbacks passed at construction time, never another widget's `_private` method.
 - `except Exception` must name what failed and what the caller should assume — silent fallback scores are how
@@ -187,10 +190,11 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 
 Ordered by how much they cost day to day.
 
-1. **RAW support is Canon-only in the scanner.** `scan_photo_pairs` and `thumbnail_manager` whitelist
-   `.CR2`/`.CR3`, so `.NEF`, `.ARW`, `.DNG`, `.ORF` and `.RW2` are invisible to pairing and export even though
-   the embedded-JPEG byte scan itself is format-agnostic. Widening the extension list is cheap; verifying it
-   against sample files from other bodies is the actual work.
+1. **RAW support is Canon-only by verification, not by structure.** Every format decision now reads
+   `src/core/formats.py`, where `.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RW2` and `.RAF` are declared in
+   `UNVERIFIED_RAW_EXTENSIONS` but deliberately left out of `RAW_EXTENSIONS`, so they stay invisible to
+   pairing, thumbnails and export. The embedded-JPEG byte scan is already format-agnostic; the missing step is
+   a person checking output against sample files from each body, then promoting the extension.
 2. **Thresholds calibrated on one body.** The sharpness, clipping, noise and TQI bands were tuned against a
    single DSLR shooting portraits and floral subjects. Sensor resolution and noise behaviour shift the
    constants, not the algorithm.

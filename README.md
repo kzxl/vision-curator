@@ -77,8 +77,9 @@ Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the sig
 
 - **Python 3.10+** (developed and tested against 3.12)
 - Windows (the launcher and path handling assume Windows; the core engine is portable)
-- A photo library shot in RAW+JPEG. Scanned extensions: `.JPG`, `.JPEG`, `.PNG` as the analyzable preview and
-  `.CR2`, `.CR3` as the RAW member of a pair. Other RAW containers are not matched yet — see
+- A photo library shot in RAW+JPEG. The scanned extensions live in [`src/core/formats.py`](src/core/formats.py):
+  `.JPG`, `.JPEG`, `.PNG` as the analyzable preview and `.CR2`, `.CR3` as the RAW member of a pair. Other RAW
+  containers are declared in that file but disabled until verified against real files — see
   [Known limitations](#known-limitations).
 
 ## Install
@@ -171,7 +172,7 @@ vision-curator/
 │   ├── *.js                    # Legacy Node.js CLI mirror (self-contained)
 │   └── archive/                # One-shot drive consolidation tools, not part of the pipeline
 ├── src/
-│   ├── core/                   # Engine: analysis, dedup, export, curation, config
+│   ├── core/                   # Engine: analysis, dedup, export, curation, config, format registry
 │   └── gui/                    # CustomTkinter widgets
 └── tests/                      # Engine unit tests, synthetic images only
 ```
@@ -189,10 +190,10 @@ new code is expected to follow.
 
 ## Known limitations
 
-- **RAW containers are Canon-only today.** `scan_photo_pairs` matches `.CR2`/`.CR3`; a `.NEF`, `.ARW`, `.DNG`
-  or `.ORF` sitting next to its JPEG is ignored as a RAW member, so it is neither paired nor exported. The
-  embedded-preview reader is not Canon-specific in its logic, but it has not been verified against other
-  bodies' files.
+- **RAW containers are Canon-only today.** `src/core/formats.py` puts `.CR2`/`.CR3` in the active whitelist, so
+  a `.NEF`, `.ARW`, `.DNG` or `.ORF` sitting next to its JPEG is ignored as a RAW member — neither paired nor
+  exported. The other bodies are listed as unverified in that file; the embedded-preview reader is not
+  Canon-specific in its logic, but it has not been verified against their files.
 - Scoring thresholds were tuned on a library of portraits and floral work shot on one body and lens set.
   Different sensors (higher resolution, different noise profile) need the bands retuned.
 - The Node.js toolchain in `scripts/` predates the Python engine and duplicates its rules; it still works

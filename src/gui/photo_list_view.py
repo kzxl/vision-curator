@@ -5,6 +5,7 @@ from PIL import Image
 import tkinter as tk
 from tkinter import ttk
 import customtkinter as ctk
+from src.core import formats
 from src.core.thumbnail_manager import get_or_create_thumbnail
 
 class PhotoListView(ctk.CTkFrame):
@@ -145,10 +146,9 @@ class PhotoListView(ctk.CTkFrame):
             selected_items = self.tree.selection()
             if selected_items:
                 item = self.tree.item(selected_items[0])
-                values = item.get("values")
-                if values and len(values) > 1:
-                    base_name = values[1].replace(".JPG", "").replace(".JPEG", "").strip()
-                    self._select_photo_card(base_name)
+                tags = item.get("tags")
+                if tags:
+                    self._select_photo_card(tags[0])
 
     def _select_photo_card(self, base_name):
         self.selected_base_name = base_name
@@ -247,9 +247,9 @@ class PhotoListView(ctk.CTkFrame):
                 exif_str = "f/4 | 1/160s | ISO 100"
 
             # 1. Populate Treeview
-            row_id = self.tree.insert("", "end", values=(
+            row_id = self.tree.insert("", "end", tags=(base_name,), values=(
                 photo["stt"],
-                f"{base_name}.JPG",
+                formats.display_name(base_name, photo.get("jpgPath")),
                 status,
                 tqi,
                 sharpness,
@@ -340,7 +340,7 @@ class PhotoListView(ctk.CTkFrame):
             # Bottom Bar (Filename & Camera)
             bottom_lbl = ctk.CTkLabel(
                 card, 
-                text=f"📷 {base_name}.JPG", 
+                text=f"📷 {formats.display_name(base_name, photo.get('jpgPath'))}", 
                 font=ctk.CTkFont(size=10, weight="bold"), 
                 text_color="#94A3B8"
             )

@@ -1,12 +1,13 @@
 """
-src/core/thumbnail_manager.py - Multi-threaded thumbnail cache manager with embedded-preview support for Canon RAW (.CR2/.CR3)
-Tự động trích xuất JPEG preview nhúng từ .CR2 và tạo bộ nhớ đệm đa tầng (RAM + Disk) siêu tốc.
+src/core/thumbnail_manager.py - Two-tier (RAM + disk) thumbnail cache with embedded-preview reading for RAW files.
 """
 
 import os
 import io
 import re
 from PIL import Image
+
+from src.core import formats
 
 THUMB_WIDTH = 240
 THUMB_HEIGHT = 160
@@ -35,10 +36,10 @@ def get_thumbnail_file_path(image_path):
     thumb_filename = f"thumb_{base_name}.jpg"
     return os.path.join(thumb_dir, thumb_filename)
 
-def extract_jpeg_from_cr2(cr2_path):
-    """Extract the embedded JPEG preview from a Canon RAW file in about 5ms"""
+def extract_embedded_jpeg(raw_path):
+    """Pull the largest embedded JPEG preview out of a RAW file in about 5ms (byte scan, no decoder)"""
     try:
-        with open(cr2_path, "rb") as f:
+        with open(raw_path, "rb") as f:
             data = f.read(8 * 1024 * 1024) # Đọc 8MB đầu (đủ chứa toàn bộ embedded preview)
         
         jpeg_starts = [m.start() for m in re.finditer(b"\xFF\xD8\xFF", data)]
@@ -53,19 +54,18 @@ def extract_jpeg_from_cr2(cr2_path):
             if end_offset != -1:
                 return data[offset:end_offset+2]
     except Exception as e:
-        print(f"⚠️ Lỗi đọc embedded JPEG từ {cr2_path}: {e}")
+        print(f"⚠️ Failed to read embedded JPEG from {raw_path}: {e}")
     return None
 
 def load_image_auto(image_path):
     """
-    Nạp đối tượng PIL Image tự động từ đường dẫn file (hỗ trợ cả .JPG và .CR2 RAW).
+    Open a PIL Image from any supported path: a plain preview, or the embedded JPEG of a RAW file.
     """
     if not image_path or not os.path.exists(image_path):
         return None
 
-    ext_upper = os.path.splitext(image_path)[1].upper()
-    if ext_upper in ['.CR2', '.CR3']:
-        jpeg_bytes = extract_jpeg_from_cr2(image_path)
+    if formats.is_raw(image_path):
+        jpeg_bytes = extract_embedded_jpeg(image_path)
         if jpeg_bytes:
             return Image.open(io.BytesIO(jpeg_bytes))
         return None

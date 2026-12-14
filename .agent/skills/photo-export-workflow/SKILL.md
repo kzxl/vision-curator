@@ -19,9 +19,11 @@ When the camera records RAW+JPG, every frame has two same-named files — on a C
   without its RAW is a print you can never re-process.
 - Scanning covers the session folder plus `JPG/`, `RAW/` and `JPEG/` sub-folders, and falls back to a
   recursive walk when the top level holds only sub-folders.
-- **Extension whitelist today**: previews `.JPG`, `.JPEG`, `.PNG`; RAW `.CR2`, `.CR3`. RAW from other
-  manufacturers (`.NEF`, `.ARW`, `.DNG`, `.ORF`) is not paired yet — keep the camera-generated JPEG in the
-  same folder so the frame is still curated, and expect to copy the RAW manually.
+- **Extension whitelist lives in [`src/core/formats.py`](../../../src/core/formats.py)**: previews
+  `PREVIEW_EXTENSIONS` = `.JPG`, `.JPEG`, `.PNG`; RAW `RAW_EXTENSIONS` = `.CR2`, `.CR3`. Other bodies
+  (`.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RW2`, `.RAF`) are listed in `UNVERIFIED_RAW_EXTENSIONS` and stay ignored
+  until checked against sample files — keep the camera-generated JPEG in the same folder so the frame is still
+  curated, and expect to copy an unverified RAW manually.
 
 ---
 
@@ -58,8 +60,9 @@ For each exported file, a sidecar carries the curation decision so it survives t
 | `dc:subject` | tags — `AI_Selected`, `VisionCurator`, category |
 | `dc:description` | TQI summary |
 
-Writing the sidecar for the JPG also mirrors it onto `<name>.CR2.xmp` when the RAW sibling exists, which is
-what Lightroom Classic reads for a RAW file.
+Writing the sidecar for a preview also mirrors it onto `<name>.<RAW>.xmp` when the sibling named by
+`formats.RAW_EXTENSIONS` exists, which is what Lightroom Classic reads for a negative. When the path handed to
+the writer is itself a RAW, the sidecar is `<name>.<RAW>.xmp` — not the bare `<name>.xmp` the JPEG owns.
 
 ---
 

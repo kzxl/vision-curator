@@ -57,6 +57,18 @@ self.photo_list_view._select_photo_card(base_name)
 - Anything machine-specific stays untracked. `.visioncurator.json` is gitignored on purpose.
 - Always join with `os.path.join`, never with `f"{dir}\\{name}"`.
 
+### Formats
+
+- The extension whitelist exists once, in `src/core/formats.py`. A module that must know whether a file is a
+  preview or a negative calls `formats.is_preview` / `formats.is_raw`, and a module that must find a frame's
+  other half calls `formats.locate_raw` / `formats.locate_preview`. Literals such as `f"{base}.CR2"` in a
+  scanner, exporter or sidecar writer are defects.
+- A format goes into `RAW_EXTENSIONS` only after its pairing, thumbnail and sidecar output have been checked
+  against real files from that body. Everything else sits in `UNVERIFIED_RAW_EXTENSIONS` as documentation of
+  intent, and is ignored at runtime — an unverified file must not be half-exported.
+- The keys of a pair record are format-neutral (`previewPath` / `rawPath`), so a `.NEF` is not stored under a
+  `.CR2`-shaped name.
+
 ---
 
 ## 4. Naming

@@ -1,11 +1,14 @@
 """
-src/core/xmp_writer.py - Ghi file Metadata Sidecar XMP chuẩn Adobe Lightroom & Photoshop
-Hỗ trợ đồng bộ Rating (1-5 Sao), Nhãn màu Lightroom (Purple/Green/Red) và Tags AI vào Lightroom Classic / Capture One.
+src/core/xmp_writer.py - Adobe XMP sidecar writer for Lightroom Classic / Photoshop / Capture One.
+
+Syncs star rating (1-5), Lightroom colour label and curation tags next to each exported frame.
 """
 
 import os
 
-XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Antigravity AI Curation Studio">
+from src.core import formats
+
+XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="VisionCurator AI - Photo Curation Studio">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about=""
     xmlns:xmp="http://ns.adobe.com/xap/1.0/"
@@ -30,14 +33,18 @@ XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Antigravity AI Cu
 
 def write_adobe_xmp_sidecar(image_path, stars=5, tags=None, description="", label="Purple"):
     """
-    Tạo hoặc cập nhật file .xmp sidecar tương ứng với file ảnh (.JPG và .CR2).
-    Ví dụ: IMG_9458.JPG -> IMG_9458.xmp (và IMG_9458.CR2.xmp nếu có)
+    Write the .xmp sidecar for an image and mirror it onto its RAW sibling when one exists.
+    IMG_9458.JPG -> IMG_9458.xmp (+ IMG_9458.CR2.xmp when the negative is present).
     """
     if not image_path:
         return None
 
-    base_path, ext = os.path.splitext(image_path)
-    xmp_path = f"{base_path}.xmp"
+    base_path, _ = os.path.splitext(image_path)
+    if formats.is_raw(image_path):
+        # Lightroom reads a negative's metadata from IMG_1234.CR2.xmp, not from the bare IMG_1234.xmp
+        xmp_path = f"{image_path}.xmp"
+    else:
+        xmp_path = f"{base_path}.xmp"
 
     if tags is None:
         tags = ["VisionCurator_AI", "AI_Curated"]
@@ -58,10 +65,11 @@ def write_adobe_xmp_sidecar(image_path, stars=5, tags=None, description="", labe
             f.write(xmp_content)
         written_paths.append(xmp_path)
 
-        # Nếu có file RAW .CR2 cùng tên, tạo luôn .CR2.xmp cho Lightroom
-        raw_path = f"{base_path}.CR2"
-        if os.path.exists(raw_path):
-            raw_xmp = f"{base_path}.CR2.xmp"
+        # Mirror the rating onto a RAW sibling so Lightroom reads it for the negative too.
+        # A RAW path already got its sidecar above, so only a preview needs the mirror.
+        raw_path = None if formats.is_raw(image_path) else formats.locate_raw(image_path)
+        if raw_path:
+            raw_xmp = f"{raw_path}.xmp"
             with open(raw_xmp, "w", encoding="utf-8") as f:
                 f.write(xmp_content)
             written_paths.append(raw_xmp)

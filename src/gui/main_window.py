@@ -11,6 +11,7 @@ from tkinter import messagebox, filedialog
 import customtkinter as ctk
 
 from src.core import config
+from src.core import formats
 from src.core.photo_analyzer import (
     analyze_photo, 
     analyze_photos_batch_parallel, 
@@ -32,9 +33,9 @@ ctk.set_default_color_theme("dark-blue")
 def check_photo_selection_status(base_name, folder_name=None):
     folder_name = folder_name or config.get_default_folder_name()
 
-    if os.path.exists(os.path.join(config.ai_select_dir(folder_name), "JPG", f"{base_name}.JPG")):
+    if formats.locate_preview(os.path.join(config.ai_select_dir(folder_name), "JPG", base_name)):
         return "🎨 AISelect"
-    elif os.path.exists(os.path.join(config.image_selected_dir(), "JPG", f"{base_name}.JPG")):
+    elif formats.locate_preview(os.path.join(config.image_selected_dir(), "JPG", base_name)):
         return "✅ ImageSelected"
     else:
         return "⚪ Unselected"
@@ -390,13 +391,13 @@ class MainWindow(ctk.CTk):
         trash_dir = config.trash_dir(folder_name)
         os.makedirs(trash_dir, exist_ok=True)
 
-        jpg_src = os.path.join(self.selected_dir, f"{base_name}.JPG")
-        cr2_src = os.path.join(self.selected_dir, f"{base_name}.CR2")
+        preview_src = formats.locate_preview(os.path.join(self.selected_dir, base_name))
+        raw_src = formats.locate_raw(os.path.join(self.selected_dir, base_name))
 
-        if os.path.exists(jpg_src):
-            shutil.move(jpg_src, os.path.join(trash_dir, f"{base_name}.JPG"))
-        if os.path.exists(cr2_src):
-            shutil.move(cr2_src, os.path.join(trash_dir, f"{base_name}.CR2"))
+        # Both members of the pair move together, whatever extensions they actually use
+        for src in (preview_src, raw_src):
+            if src:
+                shutil.move(src, os.path.join(trash_dir, os.path.basename(src)))
 
         self.status_label.configure(text=f"🗑️ Moved photo pair {base_name} to TrashQuarantine/{folder_name}")
         self._load_photos_list()

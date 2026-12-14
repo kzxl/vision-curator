@@ -10,6 +10,7 @@ import numpy as np
 from datetime import datetime
 from ultralytics import YOLO
 from src.core import config
+from src.core import formats
 from src.core.photo_analyzer import analyze_photo
 
 _YOLO_MODEL = None
@@ -188,7 +189,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
         ai_selections = []
         target_dir = image_selected_folder if os.path.exists(image_selected_folder) else source_folder
         if os.path.exists(target_dir):
-            jpg_files = sorted([f for f in os.listdir(target_dir) if f.upper().endswith(('.JPG', '.JPEG'))])
+            jpg_files = sorted([f for f in os.listdir(target_dir) if formats.is_preview(f)])
             total_files = len(jpg_files)
             for idx, file_name in enumerate(jpg_files):
                 file_path = os.path.join(target_dir, file_name)
@@ -208,24 +209,29 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
     copied_count = 0
 
     for item in ai_selections:
+        base_name = item["baseName"]
+
+        preview_src = (
+            formats.locate_preview(os.path.join(image_selected_folder, base_name))
+            or formats.locate_preview(os.path.join(source_folder, base_name))
+        )
+        raw_src = (
+            formats.locate_raw(os.path.join(config.image_selected_dir(), "RAW", base_name))
+            or formats.locate_raw(os.path.join(source_folder, base_name))
+        )
+        if preview_src:
+            item["previewFile"] = os.path.basename(preview_src)
+        if raw_src:
+            item["rawFile"] = os.path.basename(raw_src)
+
         if not item.get("isRecommended", True):
             continue
 
-        base_name = item["baseName"]
-
-        jpg_src = os.path.join(image_selected_folder, f"{base_name}.JPG")
-        if not os.path.exists(jpg_src):
-            jpg_src = os.path.join(source_folder, f"{base_name}.JPG")
-
-        cr2_src = os.path.join(config.image_selected_dir(), "RAW", f"{base_name}.CR2")
-        if not os.path.exists(cr2_src):
-            cr2_src = os.path.join(source_folder, f"{base_name}.CR2")
-
-        if os.path.exists(jpg_src):
-            shutil.copy2(jpg_src, os.path.join(jpg_dir, f"{base_name}.JPG"))
+        if preview_src:
+            shutil.copy2(preview_src, os.path.join(jpg_dir, item["previewFile"]))
             copied_count += 1
-        if os.path.exists(cr2_src):
-            shutil.copy2(cr2_src, os.path.join(raw_dir, f"{base_name}.CR2"))
+        if raw_src:
+            shutil.copy2(raw_src, os.path.join(raw_dir, item["rawFile"]))
 
     report_path = os.path.join(ai_select_dir, "AI_Selection_Notes.md")
     now_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -259,7 +265,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
             f"- **Đánh giá Bố cục & DoF**: {item['composition']}",
             f"- **Ánh sáng & Màu sắc**: {item['lighting']}",
             f"- **Phán quyết AI**: \n{item['reason']}",
-            f"- **Cặp file lưu trữ**: `{item['baseName']}.CR2` + `{item['baseName']}.JPG`",
+            f"- **Cặp file lưu trữ**: `{item.get('rawFile', '(no RAW paired)')}` + `{item.get('previewFile', '(no preview)')}`",
             ""
         ])
 
