@@ -187,6 +187,8 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 - Paths come from `src/core/config.py`. No drive-letter literals anywhere else.
 - File-format decisions come from `src/core/formats.py`. No other module lists extensions or builds a sibling
   filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` and verifying it against samples.
+  A label that shows a file name calls `formats.display_name`, so a `.CR3`-only or `.PNG` frame is not printed
+  as `.JPG`.
 - Scoring bands come from `src/core/thresholds.py`. A new judgement rule adds a named constant there and a
   pinning test, instead of writing a bare number into the analyzer.
 - Subject categories come from `src/core/categories.py`. A filter compares ids; a label is only ever printed.

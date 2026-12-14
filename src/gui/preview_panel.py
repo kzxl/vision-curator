@@ -10,6 +10,7 @@ from tkinter import messagebox
 import customtkinter as ctk
 from src.gui.histogram_widget import HistogramWidget
 from src.gui.zoom_viewer import ZoomViewerWindow
+from src.core import formats
 from src.core.thumbnail_manager import load_image_auto
 
 class PreviewPanel(ctk.CTkFrame):
@@ -198,7 +199,7 @@ class PreviewPanel(ctk.CTkFrame):
 
     def set_analyzing_state(self, base_name):
         """Displays instant loading state while background AI analysis runs"""
-        loading_text = f"📸 FILE: {base_name}.JPG (RAW+JPG Pair)\n"
+        loading_text = f"📸 FILE: {formats.display_name(base_name, self.current_image_path)}\n"
         loading_text += f"--------------------------------------------------\n"
         loading_text += f"⏳ ANALYZING AI VISION & EXIF METRICS...\n"
         loading_text += f"   [ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100% ]\n"

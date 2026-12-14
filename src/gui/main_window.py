@@ -295,7 +295,7 @@ class MainWindow(ctk.CTk):
             critique_res = generate_dynamic_visual_critique(image_path)
         critique_reason = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
-        details_text = f"📸 FILE: {base_name}.JPG (RAW+JPG Pair)\n"
+        details_text = f"📸 FILE: {formats.display_name(base_name, image_path)}\n"
         details_text += f"--------------------------------------------------\n"
         details_text += f"🌟 Technical TQI Score: {tqi}/100 | Rating: {stars}\n"
         details_text += f"🎯 Focal Sharpness: {sharpness} | Exposure: {analysis.get('exposureStatus')}\n"
@@ -328,7 +328,7 @@ class MainWindow(ctk.CTk):
                 critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
                 self.after(0, lambda: self.progressbar.set(idx / count))
-                self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision Inspecting: {base_name}.JPG ({idx}/{count})"))
+                self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision Inspecting: {formats.display_name(base_name, preview_path)} ({idx}/{count})"))
                 self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, count, preview_path, critique_text))
 
             analyzed = analyze_photos_batch_parallel(self.selected_dir, progress_callback=progress_callback)

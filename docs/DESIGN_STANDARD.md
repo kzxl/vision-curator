@@ -68,6 +68,9 @@ self.photo_list_view._select_photo_card(base_name)
   intent, and is ignored at runtime — an unverified file must not be half-exported.
 - The keys of a pair record are format-neutral (`previewPath` / `rawPath`), so a `.NEF` is not stored under a
   `.CR2`-shaped name.
+- A string shown to the photographer is built with `formats.display_name(base_name, actual_path)`. Writing
+  `f"{base_name}.JPG"` in a title, status line or details panel is a defect: it mislabels a `.PNG` or a
+  RAW-only frame, and the studio has no test layer to catch that.
 
 ### Scoring thresholds
 

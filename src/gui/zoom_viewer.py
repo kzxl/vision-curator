@@ -7,6 +7,7 @@ import os
 from PIL import Image, ImageTk
 import tkinter as tk
 import customtkinter as ctk
+from src.core import formats
 from src.core.thumbnail_manager import load_image_auto
 
 class ZoomViewerWindow(ctk.CTkToplevel):
@@ -56,7 +57,7 @@ class ZoomViewerWindow(ctk.CTkToplevel):
 
         title_lbl = ctk.CTkLabel(
             toolbar, 
-            text=f"📸 {self.base_name}.JPG", 
+            text=f"📸 {formats.display_name(self.base_name, self.image_path)}",
             font=ctk.CTkFont(size=13, weight="bold"),
             text_color="#22D3EE"
         )
