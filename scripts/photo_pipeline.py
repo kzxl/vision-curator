@@ -8,6 +8,7 @@ Cú pháp:
 import sys
 import os
 import argparse
+from itertools import count
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -17,7 +18,7 @@ if hasattr(sys.stderr, 'reconfigure'):
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.core import config
-from src.core.photo_analyzer import analyze_photo
+from src.core.photo_analyzer import analyze_photos_batch_parallel
 from src.core.photo_deduplicator import deduplicate_photos
 from src.core.thresholds import DUPLICATE_DISTANCE_MAX
 from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
@@ -51,19 +52,17 @@ def main():
         sys.exit(0)
 
     print("\n[Bước 2/4] 📐 Đang phân tích kỹ thuật: Độ nét Laplacian, Phơi sáng & Bố cục 3x3...")
-    analyzed_photos = []
-    total = len(pairs)
+    completed = count(1)
 
-    for idx, pair in enumerate(pairs):
-        analysis = analyze_photo(pair["previewPath"])
-        analyzed_photos.append({
-            **analysis,
-            "pair": pair
-        })
-        if (idx + 1) % 10 == 0 or (idx + 1) == total:
-            print(f"  - Đã phân tích độ nét & bố cục {idx + 1}/{total} ảnh...")
+    def report_progress(idx, pair_count, preview_path, analysis):
+        done = next(completed)
+        if done % 25 == 0 or done == pair_count:
+            print(f"  - Đã phân tích độ nét & bố cục {done}/{pair_count} ảnh...")
 
-    print(f"\n[Bước 3/4] 🔄 Đang tính dHash 9x8 chuẩn & loại bỏ ảnh trùng lặp (Threshold <= {args.threshold})...")
+    analyzed_photos = analyze_photos_batch_parallel(pairs, folder_path=input_dir, progress_callback=report_progress)
+    print(f"  => Hoàn tất {len(analyzed_photos)}/{len(pairs)} ảnh (cache '.curation_db.json' của thư mục gốc đã được dùng).")
+
+    print(f"\n[Bước 3/4] 🔄 Đang gom nhóm burst theo dHash 9x8 đã cache & loại ảnh trùng (Threshold <= {args.threshold})...")
     dedup_results = deduplicate_photos(analyzed_photos, threshold_distance=args.threshold)
     print(f"  => Số lượng ảnh Best Shot được chọn: {len(dedup_results['bestShots'])}")
     print(f"  => Số ảnh trùng lặp loại bỏ: {len(dedup_results['duplicates'])}")
