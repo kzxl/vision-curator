@@ -163,8 +163,9 @@ English is the default for identifiers, comments, docstrings, UI text, generated
 
 The remaining Vietnamese is deliberate legacy coupling and is being retired:
 
-- `CLASS_NAME_MAP_VI` and the `category_filter` keywords in `export_filtered_photos`
-- Vietnamese `description` strings inside analysis records
+- Vietnamese `description` strings inside analysis records; `categories.LEGACY_KEYWORDS` keeps the records
+  already written into `.curation_db.json` filterable while they are retired
+- The Vietnamese module docstrings in `src/core/*.py`
 - The Vietnamese report templates in `ai_stage2_curator.py` and `photo_exporter.py`
 
 When touching these, switch to stable English enum-like values (`"portrait"`, `"floral"`, `"still_life"`) and
@@ -256,7 +257,7 @@ Rules for all documents:
 ## 12. Git conventions
 
 - Branch: `main` for stable work; short-lived `fix/…`, `feat/…` branches for anything larger than a commit.
-- Commit message: `type(scope): imperative summary` in Vietnamese or English, ≤ 72 characters, then a body
+- Commit message: `type(scope): imperative summary` in English, ≤ 72 characters, then a body
   explaining the *why*. Types: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `perf`.
 - One logical change per commit. Do not mix a formatting sweep with a behaviour change — reviewers cannot see
   the diff that matters.
