@@ -10,6 +10,8 @@ import exifread
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from src.core import thresholds
+from src.core.photo_exporter import scan_photo_pairs
 from src.core.nima_aesthetic_engine import evaluate_nima_aesthetic_score
 from src.core.smart_crop_engine import calculate_golden_ratio_smart_crop
 from src.core.emotion_detector import detect_portrait_emotion_and_smile
@@ -293,10 +295,10 @@ def estimate_noise_level(gray_img):
 
     status = "CLEAN"
     desc = "Ảnh mịn màng, noise rất thấp"
-    if noise_val > 7.5:
+    if noise_val > thresholds.NOISE_HIGH_ABOVE:
         status = "HIGH_NOISE"
         desc = "Nhiễu ISO hạt nặng (High Grain Noise)"
-    elif noise_val > 4.5:
+    elif noise_val > thresholds.NOISE_MODERATE_ABOVE:
         status = "MODERATE_NOISE"
         desc = "Nhiễu hạt vừa phải (Moderate Noise)"
 
@@ -318,10 +320,10 @@ def estimate_bokeh_and_dof(gray_img, focal_sharpness):
     dof_style = "BALANCED_DOF"
     dof_desc = "Độ sâu trường ảnh vừa phải"
 
-    if focal_sharpness > 50 and border_var < (focal_sharpness * 0.45):
+    if focal_sharpness > thresholds.FOCAL_SHARPNESS_BOKEH_GATE and border_var < (focal_sharpness * thresholds.BOKEH_BORDER_RATIO_BELOW):
         dof_style = "CREAMY_BOKEH"
         dof_desc = "Xóa phông ảo diệu 3D (Creamy Bokeh), nổi bật chủ thể"
-    elif border_var > (focal_sharpness * 0.75):
+    elif border_var > (focal_sharpness * thresholds.DEEP_DOF_BORDER_RATIO_ABOVE):
         dof_style = "DEEP_DOF"
         dof_desc = "Độ sâu trường ảnh rộng, nét toàn dải phông nền (Deep DOF)"
 
@@ -333,8 +335,8 @@ def estimate_bokeh_and_dof(gray_img, focal_sharpness):
 
 def analyze_clipping_and_range(gray_img):
     total_pixels = float(gray_img.size)
-    highlight_clipped = (np.count_nonzero(gray_img >= 250) / total_pixels) * 100.0
-    shadow_clipped = (np.count_nonzero(gray_img <= 5) / total_pixels) * 100.0
+    highlight_clipped = (np.count_nonzero(gray_img >= thresholds.PIXEL_SATURATED_MIN) / total_pixels) * 100.0
+    shadow_clipped = (np.count_nonzero(gray_img <= thresholds.PIXEL_CRUSHED_MAX) / total_pixels) * 100.0
 
     p5 = np.percentile(gray_img, 5)
     p95 = np.percentile(gray_img, 95)
@@ -343,13 +345,13 @@ def analyze_clipping_and_range(gray_img):
     clip_status = "BALANCED_RANGE"
     desc = "Dải sáng hài hòa, giữ trọn chi tiết"
 
-    if highlight_clipped > 1.5 and shadow_clipped > 2.0:
+    if highlight_clipped > thresholds.HIGHLIGHT_CLIPPED_PCT_ABOVE and shadow_clipped > thresholds.SHADOW_CLIPPED_PCT_ABOVE:
         clip_status = "EXTREME_CLIPPING"
         desc = "Tương phản quá gắt, cháy sáng & mất chi tiết vùng tối"
-    elif highlight_clipped > 1.5:
+    elif highlight_clipped > thresholds.HIGHLIGHT_CLIPPED_PCT_ABOVE:
         clip_status = "HIGHLIGHT_CLIPPED"
         desc = "Cháy sáng vùng Highlight (>1.5%)"
-    elif shadow_clipped > 2.0:
+    elif shadow_clipped > thresholds.SHADOW_CLIPPED_PCT_ABOVE:
         clip_status = "SHADOW_CLIPPED"
         desc = "Mất chi tiết vùng Shadow đen (>2.0%)"
 
@@ -390,51 +392,51 @@ def analyze_color_saturation_and_tone(img):
     }
 
 def calculate_tqi_score(sharpness, focal_sharpness, exposure_status, noise_info, bokeh_info, clipping_info, face_info=None, color_harmony=None, nima_info=None):
-    tqi = 70.0
+    tqi = thresholds.TQI_BASE
 
     eff_sharp = max(sharpness, focal_sharpness)
-    if eff_sharp > 120:
-        tqi += 15.0
-    elif eff_sharp > 60:
-        tqi += 8.0
-    elif eff_sharp < 40:
-        tqi -= 25.0
+    if eff_sharp > thresholds.TQI_SHARPNESS_STRONG_ABOVE:
+        tqi += thresholds.TQI_SHARPNESS_STRONG_BONUS
+    elif eff_sharp > thresholds.TQI_SHARPNESS_OK_ABOVE:
+        tqi += thresholds.TQI_SHARPNESS_OK_BONUS
+    elif eff_sharp < thresholds.TQI_SHARPNESS_POOR_BELOW:
+        tqi -= thresholds.TQI_SHARPNESS_PENALTY
 
     if exposure_status == "NORMAL":
-        tqi += 10.0
+        tqi += thresholds.TQI_EXPOSURE_OK_BONUS
     else:
-        tqi -= 15.0
+        tqi -= thresholds.TQI_EXPOSURE_PENALTY
 
     if clipping_info["clipStatus"] == "BALANCED_RANGE":
-        tqi += 5.0
+        tqi += thresholds.TQI_CLIPPING_OK_BONUS
     else:
-        tqi -= 10.0
+        tqi -= thresholds.TQI_CLIPPING_PENALTY
 
     if noise_info["noiseStatus"] == "CLEAN":
-        tqi += 5.0
+        tqi += thresholds.TQI_NOISE_CLEAN_BONUS
     elif noise_info["noiseStatus"] == "HIGH_NOISE":
-        tqi -= 10.0
+        tqi -= thresholds.TQI_NOISE_HIGH_PENALTY
 
     if bokeh_info["dofStyle"] == "CREAMY_BOKEH":
-        tqi += 5.0
+        tqi += thresholds.TQI_BOKEH_BONUS
 
     if face_info and face_info.get("hasFace"):
         if face_info.get("eyeStatus") == "EYES_OPEN":
-            tqi += 5.0
+            tqi += thresholds.TQI_EYES_OPEN_BONUS
         elif face_info.get("eyeStatus") == "POSSIBLE_BLINK":
-            tqi -= 15.0
+            tqi -= thresholds.TQI_BLINK_PENALTY
 
-    if color_harmony and color_harmony.get("colorHarmonyScore", 0) >= 90:
-        tqi += 5.0
+    if color_harmony and color_harmony.get("colorHarmonyScore", 0) >= thresholds.TQI_COLOR_HARMONY_MIN:
+        tqi += thresholds.TQI_COLOR_HARMONY_BONUS
 
     if nima_info and nima_info.get("aestheticScore"):
         n_score = nima_info.get("aestheticScore", 7.0)
-        if n_score >= 8.5:
-            tqi += 10.0
-        elif n_score < 6.0:
-            tqi -= 15.0
+        if n_score >= thresholds.TQI_AESTHETIC_STRONG_MIN:
+            tqi += thresholds.TQI_AESTHETIC_STRONG_BONUS
+        elif n_score < thresholds.TQI_AESTHETIC_WEAK_BELOW:
+            tqi -= thresholds.TQI_AESTHETIC_WEAK_PENALTY
 
-    return max(0, min(100, int(round(tqi))))
+    return max(thresholds.TQI_MIN, min(thresholds.TQI_MAX, int(round(tqi))))
 
 def analyze_composition(gray_img):
     if gray_img is None or gray_img.size == 0:
@@ -463,20 +465,20 @@ def analyze_composition(gray_img):
 
     style = "NATURAL"
     description = "Bố cục tự nhiên, đường nét phân bổ tự do"
-    score = 75
+    score = thresholds.COMPOSITION_SCORE_DEFAULT
 
-    if symmetry_error < 18.0 and center_pct < 45.0:
+    if symmetry_error < thresholds.COMPOSITION_SYMMETRY_ERROR_BELOW and center_pct < thresholds.COMPOSITION_SYMMETRIC_CENTER_PCT_BELOW:
         style = "SYMMETRIC"
         description = "Bố cục đối xứng cấu trúc cân bằng (Structural Symmetry)"
-        score = 90
-    elif thirds_pct > 40.0:
+        score = thresholds.COMPOSITION_SCORE_SYMMETRIC
+    elif thirds_pct > thresholds.COMPOSITION_THIRDS_PCT_ABOVE:
         style = "RULE_OF_THIRDS"
         description = "Bố cục 1/3 chuẩn nhiếp ảnh (Rule of Thirds)"
-        score = 95
-    elif center_pct > 35.0:
+        score = thresholds.COMPOSITION_SCORE_THIRDS
+    elif center_pct > thresholds.COMPOSITION_CENTERED_PCT_ABOVE:
         style = "CENTERED"
         description = "Bố cục trung tâm nổi bật chủ thể (Center Framing)"
-        score = 88
+        score = thresholds.COMPOSITION_SCORE_CENTERED
 
     return {
         "style": style,
@@ -545,17 +547,17 @@ def analyze_photo(file_path):
     avg_brightness = float(np.mean(gray))
 
     exposure_status = "NORMAL"
-    if avg_brightness < 60:
+    if avg_brightness < thresholds.UNDEREXPOSED_BELOW:
         exposure_status = "UNDEREXPOSED"
-    elif avg_brightness > 200:
+    elif avg_brightness > thresholds.OVEREXPOSED_ABOVE:
         exposure_status = "OVEREXPOSED"
 
     effective_sharpness = max(sharpness_score, focal_analysis["focalSharpness"])
 
     sharpness_status = "SHARP"
-    if effective_sharpness < 50:
+    if effective_sharpness < thresholds.SHARPNESS_BLURRY_BELOW:
         sharpness_status = "BLURRY"
-    elif effective_sharpness < 150:
+    elif effective_sharpness < thresholds.SHARPNESS_MODERATE_BELOW:
         sharpness_status = "MODERATE"
 
     composition = analyze_composition(gray)
@@ -563,15 +565,16 @@ def analyze_photo(file_path):
 
     tqi = calculate_tqi_score(sharpness_score, focal_analysis["focalSharpness"], exposure_status, noise_analysis, bokeh_analysis, clipping_analysis, face_analysis, color_palette, nima_analysis)
 
-    normalized_sharpness = min(200.0, effective_sharpness)
-    overall_score = round(normalized_sharpness * 0.6 + composition["compositionScore"] * 0.4, 1)
+    normalized_sharpness = min(thresholds.SHARPNESS_NORMALIZE_CAP, effective_sharpness)
+    overall_score = round(normalized_sharpness * thresholds.OVERALL_WEIGHT_SHARPNESS
+                          + composition["compositionScore"] * thresholds.OVERALL_WEIGHT_COMPOSITION, 1)
 
     stars = 3
-    if tqi >= 80:
+    if tqi >= thresholds.STARS_FIVE_TQI_MIN:
         stars = 5
-    elif tqi >= 65:
+    elif tqi >= thresholds.STARS_FOUR_TQI_MIN:
         stars = 4
-    elif tqi >= 50:
+    elif tqi >= thresholds.STARS_THREE_TQI_MIN:
         stars = 3
     elif sharpness_status == "BLURRY":
         stars = 1
@@ -609,7 +612,6 @@ def analyze_photo(file_path):
 def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, folder_path=None):
     if isinstance(pairs, str):
         folder_path = pairs
-        from src.core.photo_exporter import scan_photo_pairs
         pairs = scan_photo_pairs(pairs)
 
     total = len(pairs)
@@ -639,7 +641,8 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
                 res = analyze_photo(pair["previewPath"])
             except Exception as e:
                 print(f"⚠️ Lỗi phân tích ảnh {pair.get('previewPath')}: {e}")
-                res = {"fileName": os.path.basename(pair["previewPath"]), "tqi": 50, "stars": 3, "sharpnessScore": 0, "effectiveSharpness": 0}
+                res = {"fileName": os.path.basename(pair["previewPath"]), "tqi": thresholds.FALLBACK_TQI_ON_ERROR,
+                       "stars": thresholds.FALLBACK_STARS_ON_ERROR, "sharpnessScore": 0, "effectiveSharpness": 0}
             res_pair = {**res, "pair": pair}
             if progress_callback:
                 progress_callback(idx + 1, total, pair["previewPath"], res_pair)

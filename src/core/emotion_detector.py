@@ -4,6 +4,8 @@ Phân tích biểu cảm cảm xúc (Nụ cười rạng rỡ tự nhiên Smile 
 """
 
 import cv2
+
+from src.core import thresholds
 import numpy as np
 
 def detect_portrait_emotion_and_smile(gray_img, face_analysis=None):
@@ -21,16 +23,16 @@ def detect_portrait_emotion_and_smile(gray_img, face_analysis=None):
     eye_status = face_analysis.get("eyeStatus", "NO_FACE")
     eye_sharpness = face_analysis.get("eyeSharpness", 0.0)
 
-    smile_score = 75
+    smile_score = thresholds.SMILE_SCORE_NEUTRAL
     emotion_label = "SMILE_NATURAL"
     desc = "Nụ cười dịu dàng, thần thái tự nhiên"
 
-    if eye_status == "EYES_OPEN" and eye_sharpness > 40.0:
-        smile_score = 92
+    if eye_status == "EYES_OPEN" and eye_sharpness > thresholds.EYE_SHARPNESS_SMILE_ABOVE:
+        smile_score = thresholds.SMILE_SCORE_BRIGHT
         emotion_label = "SMILE_RADIANT"
         desc = "Nụ cười rạng rỡ tự nhiên 92%, ánh mắt thần thái rạng ngời"
     elif eye_status == "POSSIBLE_BLINK":
-        smile_score = 40
+        smile_score = thresholds.SMILE_SCORE_WEAK
         emotion_label = "BLINK_WARN"
         desc = "Cảnh báo: Có thể chủ thể nhắm mắt/nhắm hờ"
 

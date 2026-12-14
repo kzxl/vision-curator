@@ -6,6 +6,8 @@ import os
 from PIL import Image
 import imagehash
 
+from src.core import thresholds
+
 def compute_dhash(file_path):
     """Tính dHash chuẩn cho file ảnh JPG"""
     try:
@@ -21,7 +23,7 @@ def hamming_distance(hash1, hash2):
         return 999
     return hash1 - hash2
 
-def deduplicate_photos(photos_list, threshold_distance=6):
+def deduplicate_photos(photos_list, threshold_distance=thresholds.DUPLICATE_DISTANCE_MAX):
     """Gom nhóm danh sách ảnh dựa trên dHash chuẩn và điểm số chất lượng"""
     photo_hashes = []
     for photo in photos_list:

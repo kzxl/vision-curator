@@ -5,8 +5,9 @@ description: Analyse technical photo quality (focus, exposure, contrast, motion 
 
 # Photo Analysis Skill
 
-Rules the engine uses to score a frame. The implementation lives in
-[`src/core/photo_analyzer.py`](../../../src/core/photo_analyzer.py); keep this document and that file in sync.
+Rules the engine uses to score a frame. Every number below is a named constant in
+[`src/core/thresholds.py`](../../../src/core/thresholds.py); the bands are applied by
+[`src/core/photo_analyzer.py`](../../../src/core/photo_analyzer.py). Keep this document and those files in sync.
 
 ## 1. Quality metrics
 

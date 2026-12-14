@@ -6,6 +6,7 @@ import os
 import shutil
 from datetime import datetime
 from src.core import formats
+from src.core import thresholds
 from src.core.xmp_writer import write_adobe_xmp_sidecar
 
 def scan_photo_pairs(dir_path):
@@ -55,7 +56,8 @@ def scan_photo_pairs(dir_path):
     # Trả về danh sách tất cả các cặp ảnh (có JPG, có CR2 hoặc có cả hai)
     return list(pairs_map.values())
 
-def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
+def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_MIN_STARS,
+                              min_tqi=thresholds.EXPORT_MIN_TQI, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
     raw_dir = os.path.join(output_dir, "RAW")
     jpg_dir = os.path.join(output_dir, "JPG")
 

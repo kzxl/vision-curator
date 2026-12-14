@@ -49,7 +49,8 @@ Documentation: [Architecture](docs/ARCHITECTURE.md) · [Design standard](docs/DE
 | Duplicate bursts | 64-bit dHash, Hamming distance `<= 6` clusters | `bestShots`, `duplicates` |
 
 Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the signals above, which maps to a
-1–5 star rating written into the XMP sidecar.
+1–5 star rating written into the XMP sidecar. The cut-offs behind those verdicts are named constants in
+[`src/core/thresholds.py`](src/core/thresholds.py) — retuning for another body means editing that one file.
 
 ### Stage 2 — visual curation
 

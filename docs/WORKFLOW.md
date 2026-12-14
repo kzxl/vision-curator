@@ -36,6 +36,9 @@ python scripts/run_pipeline.py --dir "D:\Photos\2026_08_02"
 | Noise | ISO grain residual `> 7.5` |
 | Duplicates | 64-bit dHash Hamming distance `<= 6` (tune with `--threshold`) |
 
+Every cut-off above is a named constant in `src/core/thresholds.py`, pinned by `tests/test_thresholds.py`.
+Retuning for another body means editing that file — the numbers are not written into the analyzer.
+
 **Output**: surviving RAW+JPG pairs in `ImageSelected/{RAW,JPG}/`, a Markdown report of scores, and `.xmp`
 sidecars carrying the star rating.
 

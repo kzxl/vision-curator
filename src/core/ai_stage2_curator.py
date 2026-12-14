@@ -11,6 +11,7 @@ from datetime import datetime
 from ultralytics import YOLO
 from src.core import config
 from src.core import formats
+from src.core import thresholds
 from src.core.photo_analyzer import analyze_photo
 
 _YOLO_MODEL = None
@@ -132,7 +133,8 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     composition = f"{style_desc} kết hợp {bokeh_desc} ({horizon_desc})."
 
     n_score = nima.get("aestheticScore", 7.0)
-    is_recommended = (tqi >= 65 or stars >= 4 or n_score >= 8.0) and eff_sharpness >= 50.0
+    is_recommended = (tqi >= thresholds.STAGE2_TQI_MIN or stars >= thresholds.STAGE2_STARS_MIN
+                      or n_score >= thresholds.STAGE2_AESTHETIC_MIN) and eff_sharpness >= thresholds.STAGE2_EFFECTIVE_SHARPNESS_MIN
 
     palette_hex_str = " ".join(palette.get("dominantHex", ["#808080"]))
     exif_str = f"{exif.get('aperture', 'N/A')} - {exif.get('shutterSpeed', 'N/A')} - ISO {exif.get('iso', 'N/A')}"
@@ -153,7 +155,7 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
         reject_reasons = []
         if eff_sharpness < 50.0:
             reject_reasons.append(f"bị mờ nét (Độ nét {eff_sharpness} < 50.0)")
-        if tqi < 60:
+        if tqi < thresholds.STAGE2_LOW_TQI_BELOW:
             reject_reasons.append(f"chỉ số TQI thấp ({tqi}/100 điểm)")
         if exp_status != "NORMAL":
             reject_reasons.append(f"phơi sáng không đạt ({exp_status})")

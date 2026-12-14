@@ -4,6 +4,8 @@ Dựa trên tiêu chuẩn nghiên cứu Thẩm mỹ Nghệ thuật Visual AVA Da
 """
 
 import cv2
+
+from src.core import thresholds
 import numpy as np
 
 def evaluate_nima_aesthetic_score(img, gray_img):
@@ -25,18 +27,18 @@ def evaluate_nima_aesthetic_score(img, gray_img):
     sat_mean = float(np.mean(hsv[:, :, 1]))
     hue_std = float(np.std(hsv[:, :, 0]))
 
-    color_score = 7.0
-    if 50.0 <= sat_mean <= 140.0:
-        color_score += 1.8
-    elif sat_mean > 140.0:
-        color_score += 0.8
+    color_score = thresholds.AESTHETIC_COLOR_BASE
+    if thresholds.AESTHETIC_SATURATION_OK_MIN <= sat_mean <= thresholds.AESTHETIC_SATURATION_OK_MAX:
+        color_score += thresholds.AESTHETIC_SATURATION_OK_BONUS
+    elif sat_mean > thresholds.AESTHETIC_SATURATION_HIGH_ABOVE:
+        color_score += thresholds.AESTHETIC_SATURATION_HIGH_BONUS
     else:
-        color_score -= 1.0
+        color_score -= thresholds.AESTHETIC_SATURATION_PENALTY
 
-    if 25.0 <= hue_std <= 60.0:
-        color_score += 1.0  # Phối màu bổ túc rực rỡ
+    if thresholds.AESTHETIC_HUE_SPREAD_OK_MIN <= hue_std <= thresholds.AESTHETIC_HUE_SPREAD_OK_MAX:
+        color_score += thresholds.AESTHETIC_HUE_SPREAD_BONUS  # Phối màu bổ túc rực rỡ
 
-    color_score = max(1.0, min(10.0, color_score))
+    color_score = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, color_score))
 
     # 2. Đánh giá Bố cục & Mật độ đường nét (Composition & Structure)
     small_gray = cv2.resize(gray_img, (300, 300))
@@ -51,50 +53,53 @@ def evaluate_nima_aesthetic_score(img, gray_img):
     thirds_pct = ((grid_edges[0, 1] + grid_edges[1, 0] + grid_edges[1, 2] + grid_edges[2, 1]) / total_edges) * 100.0
     center_pct = (grid_edges[1, 1] / total_edges) * 100.0
 
-    comp_score = 7.0
-    if thirds_pct > 38.0 or center_pct > 35.0:
-        comp_score += 2.2
-    elif center_pct > 25.0:
-        comp_score += 1.2
+    comp_score = thresholds.AESTHETIC_COMPOSITION_BASE
+    if thirds_pct > thresholds.AESTHETIC_THIRDS_PCT_ABOVE or center_pct > thresholds.AESTHETIC_CENTER_PCT_STRONG_ABOVE:
+        comp_score += thresholds.AESTHETIC_COMPOSITION_STRONG_BONUS
+    elif center_pct > thresholds.AESTHETIC_CENTER_PCT_OK_ABOVE:
+        comp_score += thresholds.AESTHETIC_COMPOSITION_OK_BONUS
     else:
-        comp_score -= 0.5
+        comp_score -= thresholds.AESTHETIC_COMPOSITION_PENALTY
 
-    comp_score = max(1.0, min(10.0, comp_score))
+    comp_score = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, comp_score))
 
     # 3. Đánh giá Độ trong trẻo & Nhiễu ISO (Technical Purity)
     blurred = cv2.GaussianBlur(gray_img, (5, 5), 0)
     noise_val = float(np.std(cv2.absdiff(gray_img, blurred)))
 
-    tech_purity = 8.0
-    if noise_val < 3.5:
-        tech_purity += 1.8
-    elif noise_val > 7.0:
-        tech_purity -= 2.5
+    tech_purity = thresholds.AESTHETIC_PURITY_BASE
+    if noise_val < thresholds.AESTHETIC_NOISE_CLEAN_BELOW:
+        tech_purity += thresholds.AESTHETIC_NOISE_CLEAN_BONUS
+    elif noise_val > thresholds.AESTHETIC_NOISE_HEAVY_ABOVE:
+        tech_purity -= thresholds.AESTHETIC_NOISE_HEAVY_PENALTY
     else:
-        tech_purity += 0.5
+        tech_purity += thresholds.AESTHETIC_NOISE_MODERATE_BONUS
 
-    tech_purity = max(1.0, min(10.0, tech_purity))
+    tech_purity = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, tech_purity))
 
     # 4. Đánh giá Dải Phơi Sáng (Dynamic Range & Exposure Balance)
     avg_lum = float(np.mean(gray_img))
-    exp_score = 8.0
-    if 80.0 <= avg_lum <= 160.0:
-        exp_score += 1.5
-    elif avg_lum < 40.0 or avg_lum > 210.0:
-        exp_score -= 2.0
+    exp_score = thresholds.AESTHETIC_EXPOSURE_BASE
+    if thresholds.AESTHETIC_LUMA_OK_MIN <= avg_lum <= thresholds.AESTHETIC_LUMA_OK_MAX:
+        exp_score += thresholds.AESTHETIC_LUMA_OK_BONUS
+    elif avg_lum < thresholds.AESTHETIC_LUMA_EXTREME_BELOW or avg_lum > thresholds.AESTHETIC_LUMA_EXTREME_ABOVE:
+        exp_score -= thresholds.AESTHETIC_LUMA_EXTREME_PENALTY
 
-    exp_score = max(1.0, min(10.0, exp_score))
+    exp_score = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, exp_score))
 
     # TÍNH ĐIỂM THẨM MỸ NIMA AESTHETIC SCORE TỔNG HỢP (1.0 - 10.0)
-    final_score = round(color_score * 0.30 + comp_score * 0.30 + tech_purity * 0.25 + exp_score * 0.15, 1)
-    final_score = max(1.0, min(10.0, final_score))
+    final_score = round(color_score * thresholds.AESTHETIC_WEIGHT_COLOR
+                      + comp_score * thresholds.AESTHETIC_WEIGHT_COMPOSITION
+                      + tech_purity * thresholds.AESTHETIC_WEIGHT_PURITY
+                      + exp_score * thresholds.AESTHETIC_WEIGHT_EXPOSURE, 1)
+    final_score = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, final_score))
 
     # NHÃN XẾP HẠNG THẨM MỸ NGHỆ THUẬT
-    if final_score >= 9.0:
+    if final_score >= thresholds.AESTHETIC_LABEL_MASTERPIECE_MIN:
         label = "🏆 Kiệt Tác Nhiếp Ảnh (Masterpiece Aesthetic)"
-    elif final_score >= 7.8:
+    elif final_score >= thresholds.AESTHETIC_LABEL_HIGH_MIN:
         label = "🌟 Tác Phẩm Xuất Sắc (High Aesthetic)"
-    elif final_score >= 6.5:
+    elif final_score >= thresholds.AESTHETIC_LABEL_GOOD_MIN:
         label = "📷 Tác Phẩm Đạt Tiêu Chuẩn (Good Aesthetic)"
     else:
         label = "⚠️ Điểm Thẩm Mỹ Thấp (Low Aesthetic)"

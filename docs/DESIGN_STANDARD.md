@@ -69,6 +69,15 @@ self.photo_list_view._select_photo_card(base_name)
 - The keys of a pair record are format-neutral (`previewPath` / `rawPath`), so a `.NEF` is not stored under a
   `.CR2`-shaped name.
 
+### Scoring thresholds
+
+- A number that decides a frame's fate is a named constant in `src/core/thresholds.py` and is pinned by
+  `tests/test_thresholds.py`. Bare literals in `photo_analyzer.py`, `nima_aesthetic_engine.py` or
+  `ai_stage2_curator.py` are defects.
+- Suffixes carry the operator: `_ABOVE` (`x > C`), `_BELOW` (`x < C`), `_MIN` / `_MAX` (inclusive bounds).
+- Retuning is a values-only change: a commit that renames a constant and one that moves a number are not the
+  same review. If a band moves, say in the commit message which shoots were re-scored.
+
 ---
 
 ## 4. Naming

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.core import config
 from src.core.photo_analyzer import analyze_photo
 from src.core.photo_deduplicator import deduplicate_photos
+from src.core.thresholds import DUPLICATE_DISTANCE_MAX
 from src.core.photo_exporter import scan_photo_pairs, export_organized_photos
 
 def parse_arguments():
@@ -26,7 +27,7 @@ def parse_arguments():
     parser.add_argument("--dir", type=str, default=config.default_source_dir(), help="Đường dẫn thư mục ảnh gốc")
     parser.add_argument("--out", type=str, default=None, help=f"Thư mục xuất ảnh (mặc định: {config.image_selected_dir()})")
     parser.add_argument("--dry-run", action="store_true", help="Mô phỏng không copy file thật")
-    parser.add_argument("--threshold", type=int, default=6, help="Ngưỡng dHash Hamming Distance (mặc định <= 6)")
+    parser.add_argument("--threshold", type=int, default=DUPLICATE_DISTANCE_MAX, help="Ngưỡng dHash Hamming Distance (mặc định <= 6)")
     return parser.parse_args()
 
 def main():

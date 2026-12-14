@@ -47,6 +47,7 @@ Three rules keep this graph honest:
 | --- | --- | --- |
 | `config.py` | Resolve library root and curation folders | `get_library_root`, `default_source_dir`, `image_selected_dir`, `ai_select_dir`, `trash_dir` |
 | `formats.py` | Declare which extensions are previews and RAWs, and find a frame's sibling file | `PREVIEW_EXTENSIONS`, `RAW_EXTENSIONS`, `UNVERIFIED_RAW_EXTENSIONS`, `is_preview`, `is_raw`, `locate_raw`, `locate_preview` |
+| `thresholds.py` | Name every scoring band, bonus and cut-off the photographer tunes | `SHARPNESS_BLURRY_BELOW`, `NOISE_HIGH_ABOVE`, `TQI_BASE`, `STARS_FIVE_TQI_MIN`, `DUPLICATE_DISTANCE_MAX`, `STAGE2_TQI_MIN` |
 | `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
 | `photo_deduplicator.py` | 64-bit dHash clustering, best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
 | `photo_exporter.py` | RAW+JPG discovery, filtered export, Lightroom sidecars, Markdown report | `scan_photo_pairs`, `export_filtered_photos`, `export_organized_photos` |
@@ -181,6 +182,8 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 - Paths come from `src/core/config.py`. No drive-letter literals anywhere else.
 - File-format decisions come from `src/core/formats.py`. No other module lists extensions or builds a sibling
   filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` and verifying it against samples.
+- Scoring bands come from `src/core/thresholds.py`. A new judgement rule adds a named constant there and a
+  pinning test, instead of writing a bare number into the analyzer.
 - A function that reads a photo belongs in `src/core`; a function that paints a photo belongs in `src/gui`.
 - Cross-widget calls use the callbacks passed at construction time, never another widget's `_private` method.
 - `except Exception` must name what failed and what the caller should assume — silent fallback scores are how
@@ -200,12 +203,13 @@ Ordered by how much they cost day to day.
    `UNVERIFIED_RAW_EXTENSIONS` but deliberately left out of `RAW_EXTENSIONS`, so they stay invisible to
    pairing, thumbnails and export. The embedded-JPEG byte scan is already format-agnostic; the missing step is
    a person checking output against sample files from each body, then promoting the extension.
-2. **Thresholds calibrated on one body.** The sharpness, clipping, noise and TQI bands were tuned against a
-   single DSLR shooting portraits and floral subjects. Sensor resolution and noise behaviour shift the
-   constants, not the algorithm.
-3. **Legacy Node.js mirror.** `scripts/*.js` re-implements analysis, dedup and export with their own
-   hardcoded `d:\Canon 5D2` paths, so a scoring change must be made twice. Either port the callers to the
-   Python CLI or delete the mirror.
+2. **Thresholds calibrated on one body.** Every band now lives in `src/core/thresholds.py`, so retuning is one
+   reviewed file rather than a hunt through the analyzer — but the values themselves were fitted to a single
+   DSLR shooting portraits and floral subjects. Sensor resolution and noise behaviour shift the constants, not
+   the algorithm.
+3. **Legacy Node.js mirror.** `scripts/*.js` re-implements analysis, dedup and export with their own hardcoded
+   `d:\Canon 5D2` paths *and* their own copies of the scoring bands, so a change in `thresholds.py` does not
+   reach them. Either port the callers to the Python CLI or delete the mirror.
 4. **Mixed-language output.** Core `description` fields, `CLASS_NAME_MAP_VI` and the report templates are
    Vietnamese while the GUI is English, so `AI_Selection_Notes.md` and the Lightroom tags come out
    bilingual. `export_filtered_photos` filters on the Vietnamese literals `"Hoa"`, `"Chân dung"`,
@@ -213,21 +217,16 @@ Ordered by how much they cost day to day.
 5. **Private cross-widget access.** `MainWindow._navigate_photo` calls `PhotoListView._select_photo_card`;
    the public selection API should live on the widget, not on its owner.
 6. **Swallowed failures.** `get_exif_info`, `detect_face_and_eye_quality`, `analyze_color_harmony_palette`
-   and `scan_photo_pairs` return plausible defaults on any exception; `analyze_photos_batch_parallel` even
-   substitutes `{"tqi": 50, "stars": 3}` for a crash. The curation DB therefore cannot distinguish "no
-   metadata" from "could not read the file".
+   and `scan_photo_pairs` return plausible defaults on any exception; `analyze_photos_batch_parallel`
+   substitutes `thresholds.FALLBACK_TQI_ON_ERROR` / `FALLBACK_STARS_ON_ERROR` for a crash. The curation DB
+   therefore cannot distinguish "no metadata" from "could not read the file".
 7. **`copiedFilesCount` is not a file count.** It counts selected photos, incremented even in `--dry-run`
    where no file is transferred.
-8. **Magic thresholds.** TQI weights, sharpness bands, clipping percentages and the star cut-offs are inline
-   literals; there is no single tuning surface and no test that pins the intended value.
-9. **`stt` as a record key.** Vietnamese abbreviation for "ordinal" survives in the GUI row shape; `index` or
+8. **`stt` as a record key.** Vietnamese abbreviation for "ordinal" survives in the GUI row shape; `index` or
    `ordinal` would read correctly to every contributor.
-10. **Function-level import for a peer module.** `analyze_photos_batch_parallel` imports
-    `src.core.photo_exporter.scan_photo_pairs` inside its body; `photo_exporter` has no dependency back on the
-    analyzer, so the import can be hoisted to the top of the file.
-11. **Dependency surface.** `requirements.txt` pins only lower bounds and lists `ultralytics` as required even
-    though Stage 1 and preview do not use it; there is no lockfile, so a fresh machine is not reproducible.
-12. **No logging.** Diagnostics go to `print()` with emoji prefixes, which cannot be filtered, timestamped or
+9. **Dependency surface.** `requirements.txt` pins only lower bounds and lists `ultralytics` as required even
+   though Stage 1 and preview do not use it; there is no lockfile, so a fresh machine is not reproducible.
+10. **No logging.** Diagnostics go to `print()` with emoji prefixes, which cannot be filtered, timestamped or
     redirected to a file when a background thread fails.
-13. **GUI is untested.** CustomTkinter needs a display, so the studio's selection and navigation paths —
+11. **GUI is untested.** CustomTkinter needs a display, so the studio's selection and navigation paths —
     including the stale-frame guard — are covered only by manual smoke testing.
