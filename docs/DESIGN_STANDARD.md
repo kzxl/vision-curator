@@ -79,7 +79,7 @@ self.photo_list_view._select_photo_card(base_name)
 | Function | verb + object, returns a value rather than printing | `scan_photo_pairs` |
 | Private helper | leading underscore, same module only | `_worker`, `_build_statusbar` |
 | Constant | `UPPER_SNAKE` at module top | `THRESHOLD_DUPLICATE_DISTANCE` |
-| Dict / JSON key | `camelCase` — matches the records already in `.curation_db.json` | `"baseName"`, `"cr2Path"` |
+| Dict / JSON key | `camelCase` — matches the records already in `.curation_db.json` | `"baseName"`, `"rawPath"` |
 | GUI event handler | `_on_<event>` | `_on_photo_selected` |
 | Callback passed to a widget | `on_<event>` | `on_promote_ai_select` |
 

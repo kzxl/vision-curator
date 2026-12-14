@@ -21,15 +21,43 @@ def test_scan_matches_pairs_across_root_and_media_subfolders(tmp_path):
     pairs = {pair["baseName"]: pair for pair in scan_photo_pairs(str(tmp_path))}
 
     assert set(pairs) == {"IMG_1", "IMG_2", "IMG_3"}
-    assert pairs["IMG_1"]["jpgPath"] and pairs["IMG_1"]["cr2Path"]
-    assert pairs["IMG_2"]["cr2Path"] is None
-    assert pairs["IMG_2"]["jpgPath"].endswith(os.path.join("JPG", "IMG_2.JPG"))
-    assert pairs["IMG_3"]["jpgPath"] is None
-    assert pairs["IMG_3"]["cr2Path"].endswith(os.path.join("RAW", "IMG_3.CR2"))
+    assert pairs["IMG_1"]["previewPath"] and pairs["IMG_1"]["rawPath"]
+    assert pairs["IMG_2"]["rawPath"] is None
+    assert pairs["IMG_2"]["previewPath"].endswith(os.path.join("JPG", "IMG_2.JPG"))
+    assert pairs["IMG_3"]["previewPath"] is None
+    assert pairs["IMG_3"]["rawPath"].endswith(os.path.join("RAW", "IMG_3.CR2"))
 
 
 def test_scan_of_missing_folder_returns_empty_list(tmp_path):
     assert scan_photo_pairs(str(tmp_path / "nope")) == []
+
+
+def test_pair_record_is_named_by_role_not_by_vendor_extension(tmp_path):
+    """Callers read these keys as dict lookups, so the shape is a contract and has to stay pinned."""
+    _touch(tmp_path / "IMG_1.JPG")
+    _touch(tmp_path / "IMG_1.CR2")
+
+    pair = scan_photo_pairs(str(tmp_path))[0]
+
+    assert set(pair) == {"baseName", "previewPath", "rawPath"}
+
+
+def test_export_transfers_both_members_of_the_pair_and_writes_sidecars(tmp_path):
+    raw = _touch(tmp_path / "session" / "IMG_1.CR2")
+    preview = _touch(tmp_path / "session" / "IMG_1.JPG")
+    photos = [{
+        "analysis": {"fileName": "IMG_1.JPG", "stars": 5, "tqi": 88, "exif": {}},
+        "pair": {"baseName": "IMG_1", "previewPath": str(preview), "rawPath": str(raw)},
+    }]
+
+    out = tmp_path / "out"
+    result = export_filtered_photos(str(out), photos, min_stars=4, min_tqi=65)
+
+    assert (out / "JPG" / "IMG_1.JPG").exists()
+    assert (out / "RAW" / "IMG_1.CR2").exists()
+    assert (out / "JPG" / "IMG_1.xmp").exists()
+    assert (out / "RAW" / "IMG_1.CR2.xmp").exists()
+    assert result["selectedPhotos"] == photos
 
 
 def _photo(base_name, stars, tqi):

@@ -54,7 +54,7 @@ def main():
     total = len(pairs)
 
     for idx, pair in enumerate(pairs):
-        analysis = analyze_photo(pair["jpgPath"])
+        analysis = analyze_photo(pair["previewPath"])
         analyzed_photos.append({
             **analysis,
             "pair": pair

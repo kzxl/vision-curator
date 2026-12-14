@@ -629,20 +629,20 @@ def analyze_photos_batch_parallel(pairs, max_workers=8, progress_callback=None, 
             cached_res_pair = {**cached_res, "pair": pair}
             results[idx] = cached_res_pair
             if progress_callback:
-                progress_callback(idx + 1, total, pair["jpgPath"], cached_res_pair)
+                progress_callback(idx + 1, total, pair["previewPath"], cached_res_pair)
         else:
             pairs_to_process.append((idx, pair))
 
     if pairs_to_process:
         def _worker(idx, pair):
             try:
-                res = analyze_photo(pair["jpgPath"])
+                res = analyze_photo(pair["previewPath"])
             except Exception as e:
-                print(f"⚠️ Lỗi phân tích ảnh {pair.get('jpgPath')}: {e}")
-                res = {"fileName": os.path.basename(pair["jpgPath"]), "tqi": 50, "stars": 3, "sharpnessScore": 0, "effectiveSharpness": 0}
+                print(f"⚠️ Lỗi phân tích ảnh {pair.get('previewPath')}: {e}")
+                res = {"fileName": os.path.basename(pair["previewPath"]), "tqi": 50, "stars": 3, "sharpnessScore": 0, "effectiveSharpness": 0}
             res_pair = {**res, "pair": pair}
             if progress_callback:
-                progress_callback(idx + 1, total, pair["jpgPath"], res_pair)
+                progress_callback(idx + 1, total, pair["previewPath"], res_pair)
             return idx, res_pair
 
         with ThreadPoolExecutor(max_workers=max_workers) as executor:

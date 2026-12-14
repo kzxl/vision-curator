@@ -226,12 +226,12 @@ class MainWindow(ctk.CTk):
                 analysis = None
                 exif = {}
 
-            preview_path = pair["jpgPath"] if pair["jpgPath"] else pair["cr2Path"]
+            preview_path = pair["previewPath"] if pair["previewPath"] else pair["rawPath"]
             self.photos_data.append({
                 "stt": idx,
                 "baseName": base_name,
-                "jpgPath": preview_path,
-                "cr2Path": pair["cr2Path"],
+                "previewPath": preview_path,
+                "rawPath": pair["rawPath"],
                 "status": status,
                 "analysis": analysis,
                 "exif": exif
@@ -250,7 +250,7 @@ class MainWindow(ctk.CTk):
         if not photo:
             return
 
-        image_path = photo["jpgPath"]
+        image_path = photo["previewPath"]
         self.active_selection_base_name = base_name
 
         # 1. INSTANT PREVIEW (0ms delay on main UI thread)
@@ -280,7 +280,7 @@ class MainWindow(ctk.CTk):
 
     def _display_photo_details(self, photo, critique_res=None):
         base_name = photo["baseName"]
-        image_path = photo["jpgPath"]
+        image_path = photo["previewPath"]
         analysis = photo["analysis"]
         exif = photo["exif"]
 
@@ -320,14 +320,14 @@ class MainWindow(ctk.CTk):
             pairs = scan_photo_pairs(self.selected_dir)
             total = len(pairs)
 
-            def progress_callback(idx, count, jpg_path, analysis):
-                base_name = os.path.basename(jpg_path).split('.')[0]
-                critique_res = generate_dynamic_visual_critique(jpg_path)
+            def progress_callback(idx, count, preview_path, analysis):
+                base_name = os.path.basename(preview_path).split('.')[0]
+                critique_res = generate_dynamic_visual_critique(preview_path)
                 critique_text = critique_res.get("reason", "") if isinstance(critique_res, dict) else str(critique_res)
 
                 self.after(0, lambda: self.progressbar.set(idx / count))
                 self.after(0, lambda: self.status_label.configure(text=f"⚡ AI Vision Inspecting: {base_name}.JPG ({idx}/{count})"))
-                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, count, jpg_path, critique_text))
+                self.after(0, lambda: self.preview_panel.update_processing_image_realtime(idx, count, preview_path, critique_text))
 
             analyzed = analyze_photos_batch_parallel(self.selected_dir, progress_callback=progress_callback)
             dedup_res = deduplicate_photos(analyzed)
@@ -349,7 +349,7 @@ class MainWindow(ctk.CTk):
             process_ai_selection(folder_name, ai_selections)
 
             for p in analyzed:
-                sidecar_path = p.get("filePath") or (p.get("pair") or {}).get("jpgPath")
+                sidecar_path = p.get("filePath") or (p.get("pair") or {}).get("previewPath")
                 if sidecar_path:
                     write_adobe_xmp_sidecar(sidecar_path, stars=p.get("stars", 3), description=p.get("composition", {}).get("description"))
 

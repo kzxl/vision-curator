@@ -64,7 +64,7 @@ def test_scanner_pairs_files_from_the_registry(tmp_path):
     pairs = {p["baseName"]: p for p in scan_photo_pairs(str(tmp_path))}
 
     assert set(pairs) == {"IMG_1", "IMG_2", "IMG_3", "IMG_4"}
-    assert pairs["IMG_2"]["cr2Path"].endswith("IMG_2.cr3")
-    assert pairs["IMG_3"]["jpgPath"].endswith("IMG_3.JPG")
-    assert pairs["IMG_3"]["cr2Path"] is None  # .NEF stays unpaired until it is verified
-    assert pairs["IMG_4"]["cr2Path"].endswith(os.path.join("RAW", "IMG_4.CR2"))
+    assert pairs["IMG_2"]["rawPath"].endswith("IMG_2.cr3")
+    assert pairs["IMG_3"]["previewPath"].endswith("IMG_3.JPG")
+    assert pairs["IMG_3"]["rawPath"] is None  # .NEF stays unpaired until it is verified
+    assert pairs["IMG_4"]["rawPath"].endswith(os.path.join("RAW", "IMG_4.CR2"))

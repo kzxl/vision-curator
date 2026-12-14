@@ -249,7 +249,7 @@ class PhotoListView(ctk.CTkFrame):
             # 1. Populate Treeview
             row_id = self.tree.insert("", "end", tags=(base_name,), values=(
                 photo["stt"],
-                formats.display_name(base_name, photo.get("jpgPath")),
+                formats.display_name(base_name, photo.get("previewPath")),
                 status,
                 tqi,
                 sharpness,
@@ -306,7 +306,7 @@ class PhotoListView(ctk.CTkFrame):
                 star_tag.grid(row=0, column=1, sticky="e")
 
             # Thumbnail Image Placeholder
-            jpg_path = photo["jpgPath"]
+            preview_path = photo["previewPath"]
             img_label = ctk.CTkLabel(card, text="🖼️", text_color="#64748B", height=115)
             img_label.grid(row=1, column=0, padx=6, pady=2, sticky="ew")
 
@@ -314,7 +314,7 @@ class PhotoListView(ctk.CTkFrame):
             if base_name in self.ctk_images_cache:
                 img_label.configure(image=self.ctk_images_cache[base_name], text="")
             else:
-                self.thumb_executor.submit(self._async_load_thumbnail, current_gen, base_name, jpg_path, img_label)
+                self.thumb_executor.submit(self._async_load_thumbnail, current_gen, base_name, preview_path, img_label)
 
             # Badge Bar (Stars & Sharpness Pill)
             badge_frame = ctk.CTkFrame(card, fg_color="transparent")
@@ -340,7 +340,7 @@ class PhotoListView(ctk.CTkFrame):
             # Bottom Bar (Filename & Camera)
             bottom_lbl = ctk.CTkLabel(
                 card, 
-                text=f"📷 {formats.display_name(base_name, photo.get('jpgPath'))}", 
+                text=f"📷 {formats.display_name(base_name, photo.get('previewPath'))}", 
                 font=ctk.CTkFont(size=10, weight="bold"), 
                 text_color="#94A3B8"
             )
@@ -392,10 +392,10 @@ class PhotoListView(ctk.CTkFrame):
             card_dict["sharp_pill"].configure(text=f"Sharp: {sharpness}")
             card_dict["stars_lbl"].configure(text=stars)
 
-    def _async_load_thumbnail(self, gen_id, base_name, jpg_path, img_label):
+    def _async_load_thumbnail(self, gen_id, base_name, preview_path, img_label):
         """Worker chạy ngầm trên ThreadPoolExecutor tải thumbnail và bắn về luồng UI chính"""
         try:
-            pil_thumb = get_or_create_thumbnail(jpg_path)
+            pil_thumb = get_or_create_thumbnail(preview_path)
             if pil_thumb and gen_id == self.render_generation_id:
                 def _apply():
                     if gen_id == self.render_generation_id and img_label.winfo_exists():

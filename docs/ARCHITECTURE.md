@@ -131,8 +131,12 @@ Selecting a card must never block the render loop, so the work is split:
 `scan_photo_pairs` → pair:
 
 ```python
-{"baseName": "IMG_1234", "jpgPath": str | None, "cr2Path": str | None}
+{"baseName": "IMG_1234", "previewPath": str | None, "rawPath": str | None}
 ```
+
+Keys name the **role** a file plays, not the vendor extension, so a `.NEF` cannot be stored under a
+`.CR2`-shaped key. `.curation_db.json` persists only the analysis record — `pair` is stripped before writing —
+so the cache survives a schema change to this record.
 
 `analyze_photo` → analysis (flat dict, JSON-serialisable through `NumpyEncoder`). Core fields:
 `fileName`, `filePath`, `fileSize`, `tqi` (0–100), `stars` (1–5), `isQualityPass`, `overallScore`,
@@ -148,9 +152,10 @@ shape is what `deduplicate_photos` and the GUI iterate over.
 
 `export_filtered_photos` → `{"outputDir", "reportPath", "selectedPhotos", "copiedFilesCount"}`.
 
-`process_ai_selection` → `{"aiSelectDir", "reportPath", "count", "copiedCount"}`.
+`process_ai_selection` → `{"aiSelectDir", "reportPath", "count", "copiedCount"}`. Each critique record it
+promotes gains `previewFile` / `rawFile` — the file names actually found and written into the notes.
 
-`MainWindow.photos_data` → GUI row: `{"stt", "baseName", "jpgPath", "cr2Path", "status", "analysis", "exif"}`
+`MainWindow.photos_data` → GUI row: `{"stt", "baseName", "previewPath", "rawPath", "status", "analysis", "exif"}`
 where `status` is one of `🎨 AISelect`, `✅ ImageSelected`, `⚪ Unselected`.
 
 ---

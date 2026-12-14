@@ -17,11 +17,11 @@ def scan_photo_pairs(dir_path):
 
     def record(file_name, full_path):
         base_name, _ = os.path.splitext(file_name)
-        pair = pairs_map.setdefault(base_name, {"baseName": base_name, "jpgPath": None, "cr2Path": None})
+        pair = pairs_map.setdefault(base_name, {"baseName": base_name, "previewPath": None, "rawPath": None})
         if formats.is_preview(full_path):
-            pair["jpgPath"] = full_path
+            pair["previewPath"] = full_path
         elif formats.is_raw(full_path):
-            pair["cr2Path"] = full_path
+            pair["rawPath"] = full_path
 
     # 1. Quét thư mục chính và các thư mục con cấp 1 (như JPG/ và RAW/)
     scan_dirs = [dir_path]
@@ -104,27 +104,24 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         base_name = pair.get("baseName", "photo")
         tags = ["AI_Selected", "VisionCurator", photo.get("category", "Selected")]
 
-        if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
-            dest_jpg = os.path.join(jpg_dir, os.path.basename(pair["jpgPath"]))
-            if not is_dry_run:
-                if export_mode == "move":
-                    shutil.move(pair["jpgPath"], dest_jpg)
-                else:
-                    shutil.copy2(pair["jpgPath"], dest_jpg)
+        # A pair is transferred as one unit: both members, whichever of them actually exist
+        for member_key, target_dir in (("previewPath", jpg_dir), ("rawPath", raw_dir)):
+            src = pair.get(member_key)
+            if not src or not os.path.exists(src):
+                continue
 
-                # GHI METADATA XMP CHO ADOBE LIGHTROOM
-                write_adobe_xmp_sidecar(dest_jpg, stars=stars, tags=tags, description=f"AI Selected (TQI: {analysis.get('tqi', 70)})")
+            dest = os.path.join(target_dir, os.path.basename(src))
+            if is_dry_run:
+                continue
 
-        if pair.get("cr2Path") and os.path.exists(pair["cr2Path"]):
-            dest_cr2 = os.path.join(raw_dir, os.path.basename(pair["cr2Path"]))
-            if not is_dry_run:
-                if export_mode == "move":
-                    shutil.move(pair["cr2Path"], dest_cr2)
-                else:
-                    shutil.copy2(pair["cr2Path"], dest_cr2)
+            if export_mode == "move":
+                shutil.move(src, dest)
+            else:
+                shutil.copy2(src, dest)
 
-                # GHI METADATA XMP CHO ADOBE LIGHTROOM (CR2 RAW)
-                write_adobe_xmp_sidecar(dest_cr2, stars=stars, tags=tags, description=f"AI Selected RAW (TQI: {analysis.get('tqi', 70)})")
+            # GHI METADATA XMP CHO ADOBE LIGHTROOM
+            label = "AI Selected RAW" if member_key == "rawPath" else "AI Selected"
+            write_adobe_xmp_sidecar(dest, stars=stars, tags=tags, description=f"{label} (TQI: {analysis.get('tqi', 70)})")
 
         copied_files.append(base_name)
 
