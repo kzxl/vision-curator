@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, filedialog
 import customtkinter as ctk
 
+from src.core import categories
 from src.core import config
 from src.core import formats
 from src.core.photo_analyzer import (
@@ -187,7 +188,8 @@ class MainWindow(ctk.CTk):
         ai_selection = [{
             "baseName": base_name,
             "title": f"Masterpiece {base_name}",
-            "category": "Curated Selection",
+            "category": categories.OTHER,
+            "categoryLabel": "Curated Selection",
             "composition": "Rule of Thirds & Balanced Subject",
             "lighting": "Natural Light",
             "reason": "Promoted to AISelect directly by Photographer"
@@ -338,7 +340,8 @@ class MainWindow(ctk.CTk):
                 {
                     "baseName": p["baseName"],
                     "title": f"Masterpiece {p['baseName']}",
-                    "category": "Photography",
+                    "category": categories.OTHER,
+                    "categoryLabel": "Photography",
                     "composition": p.get("composition", {}).get("description", "Natural Composition"),
                     "lighting": f"Lighting {p.get('exposureStatus')}",
                     "reason": "Top curated selection by AI Vision."

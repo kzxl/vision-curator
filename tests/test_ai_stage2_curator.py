@@ -15,7 +15,8 @@ def _critique(base_name, recommended=True):
     return {
         "baseName": base_name,
         "title": "Test frame",
-        "category": "Hoa",
+        "category": "floral",
+        "categoryLabel": "Floral & Botanical",
         "detectedObjects": [],
         "composition": "Rule of thirds",
         "lighting": "Soft light",

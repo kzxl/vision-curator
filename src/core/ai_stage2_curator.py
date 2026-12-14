@@ -10,6 +10,7 @@ import numpy as np
 from datetime import datetime
 from ultralytics import YOLO
 from src.core import config
+from src.core import categories
 from src.core import formats
 from src.core import thresholds
 from src.core.photo_analyzer import analyze_photo
@@ -21,24 +22,6 @@ def get_yolo_model():
     if _YOLO_MODEL is None:
         _YOLO_MODEL = YOLO("yolov8n.pt")
     return _YOLO_MODEL
-
-CLASS_NAME_MAP_VI = {
-    "person": "Con người / Chân dung (Portrait)",
-    "flower": "Hoa & Cận cảnh Thực vật (Floral & Botanical)",
-    "potted plant": "Hoa lá / Cây cảnh (Potted Plant)",
-    "vase": "Bình hoa / Tĩnh vật (Vase)",
-    "dog": "Thú cưng Chó (Pet Dog)",
-    "cat": "Thú cưng Mèo (Pet Cat)",
-    "bird": "Chim & Chim cảnh (Bird)",
-    "horse": "Ngựa & Động vật Trang trại (Horse)",
-    "car": "Phương tiện Ô tô (Automobile)",
-    "motorbike": "Xe máy / Mô tô (Motorcycle)",
-    "bottle": "Tĩnh vật Chai lọ (Still Life Bottle)",
-    "cup": "Tĩnh vật Cốc trà (Still Life Cup)",
-    "chair": "Nội thất Ghế (Chair)",
-    "couch": "Nội thất Sofa (Couch)",
-    "laptop": "Thiết bị Laptop (Laptop)"
-}
 
 FALSE_POSITIVE_CLASSES = {"bird", "airplane", "kite", "umbrella", "handbag", "scissors", "frisbee", "teddy bear"}
 
@@ -111,13 +94,14 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     if detected_objects:
         top_obj = detected_objects[0]
         obj_cls = top_obj["class"]
-        vi_category = CLASS_NAME_MAP_VI.get(obj_cls, f"Chủ thể {obj_cls.capitalize()}")
-        title = f"Tác phẩm {vi_category.split('(')[0].strip()} ({base_name})"
+        category = categories.category_of(obj_cls)
         ai_note = f"Phát hiện chủ thể **{obj_cls}** (Độ tin cậy: {top_obj['confidence']}%)"
     else:
-        vi_category = "Nhiếp ảnh Chi Tiết & Tĩnh Vật Nghệ Thuật (Fine Art Detail)"
-        title = f"Tác phẩm cận cảnh nghệ thuật ({base_name})"
+        category = categories.OTHER
         ai_note = "Phân tích không gian góc chụp nghệ thuật tĩnh vật"
+
+    category_label = categories.label_of(category)
+    title = f"Work — {category_label} ({base_name})"
 
     tone_str = "tông màu ấm nắng rực rỡ" if color.get("toneStatus") == "WARM_TONE" else "tông màu mát dịu"
     if avg_lum < 50:
@@ -153,8 +137,10 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
         )
     else:
         reject_reasons = []
-        if eff_sharpness < 50.0:
-            reject_reasons.append(f"bị mờ nét (Độ nét {eff_sharpness} < 50.0)")
+        if eff_sharpness < thresholds.STAGE2_EFFECTIVE_SHARPNESS_MIN:
+            reject_reasons.append(
+                f"bị mờ nét (Độ nét {eff_sharpness} < {thresholds.STAGE2_EFFECTIVE_SHARPNESS_MIN})"
+            )
         if tqi < thresholds.STAGE2_LOW_TQI_BELOW:
             reject_reasons.append(f"chỉ số TQI thấp ({tqi}/100 điểm)")
         if exp_status != "NORMAL":
@@ -173,7 +159,8 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     return {
         "baseName": base_name,
         "title": title,
-        "category": vi_category,
+        "category": category,
+        "categoryLabel": category_label,
         "composition": composition,
         "lighting": lighting,
         "reason": reason,
@@ -258,10 +245,11 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
         nima = analysis.get("nimaAnalysis", {})
         n_score = nima.get("aestheticScore", 7.0)
         rec_str = "⭐ ĐỀ XUẤT CHỌN" if item.get("isRecommended", True) else "⚠️ KHÔNG ĐỀ XUẤT"
+        category = item.get("category", categories.OTHER)
 
         report_lines.extend([
             f"### 📸 {idx + 1}. `{item['baseName']}` - {item['title']} ({rec_str} - TQI: {tqi}/100 | NIMA: {n_score}/10.0)",
-            f"- **Thể loại**: {item['category']}",
+            f"- **Thể loại**: {item.get('categoryLabel') or categories.label_of(category)} (`{category}`)",
             f"- **Chủ thể phát hiện**: {objs_str}",
             f"- **Đánh giá Thẩm mỹ NIMA**: {n_score}/10.0 ({nima.get('ratingLabel', '')})",
             f"- **Đánh giá Bố cục & DoF**: {item['composition']}",
@@ -273,7 +261,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
 
     report_lines.extend([
         "---",
-        "*Báo cáo được khởi tạo tự động bởi Antigravity AI Vision Agent (Giai đoạn 2)*",
+        "*Báo cáo được khởi tạo tự động bởi VisionCurator AI (Giai đoạn 2)*",
         ""
     ])
 

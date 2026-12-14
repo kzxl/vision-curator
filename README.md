@@ -55,7 +55,9 @@ Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the sig
 ### Stage 2 — visual curation
 
 - **YOLOv8** object detection decides the subject category (person, flower, pet, still life) and suppresses
-  known false positives when the colour profile says "botanical".
+  known false positives when the colour profile says "botanical". The result is stored as a stable id from
+  [`src/core/categories.py`](src/core/categories.py); the Vietnamese words the older reports used stay
+  readable through that module's legacy keywords, so an existing cache still filters.
 - Heuristic sub-scores model the aesthetics literature rather than shipping weights: **NIMA-style aesthetic
   score** (1.0–10.0), **smile/blink detection** from eye sharpness, and **golden-ratio crop suggestions**
   for 1:1, 4:5 and 16:9.

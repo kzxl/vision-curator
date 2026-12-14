@@ -60,6 +60,11 @@ For each exported file, a sidecar carries the curation decision so it survives t
 | `dc:subject` | tags — `AI_Selected`, `VisionCurator`, category |
 | `dc:description` | TQI summary |
 
+The category tag is the display label of a [`src/core/categories.py`](../../../src/core/categories.py) id:
+`portrait`, `floral`, `pet`, `still_life`, `vehicle`, `other`. `export_filtered_photos(category_filter=...)`
+takes any of those ids — or the Vietnamese wording an older cache carries, which `categories.LEGACY_KEYWORDS`
+still resolves. Renaming a label therefore cannot break a filter.
+
 Writing the sidecar for a preview also mirrors it onto `<name>.<RAW>.xmp` when the sibling named by
 `formats.RAW_EXTENSIONS` exists, which is what Lightroom Classic reads for a negative. When the path handed to
 the writer is itself a RAW, the sidecar is `<name>.<RAW>.xmp` — not the bare `<name>.xmp` the JPEG owns.

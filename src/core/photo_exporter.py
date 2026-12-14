@@ -5,6 +5,7 @@ src/core/photo_exporter.py - Đồng bộ cặp RAW+JPG, xuất thư mục Image
 import os
 import shutil
 from datetime import datetime
+from src.core import categories
 from src.core import formats
 from src.core import thresholds
 from src.core.xmp_writer import write_adobe_xmp_sidecar
@@ -57,7 +58,8 @@ def scan_photo_pairs(dir_path):
     return list(pairs_map.values())
 
 def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_MIN_STARS,
-                              min_tqi=thresholds.EXPORT_MIN_TQI, category_filter="Tất cả", is_dry_run=False, export_mode="copy"):
+                           min_tqi=thresholds.EXPORT_MIN_TQI, category_filter="all",
+                           is_dry_run=False, export_mode="copy"):
     raw_dir = os.path.join(output_dir, "RAW")
     jpg_dir = os.path.join(output_dir, "JPG")
 
@@ -74,7 +76,6 @@ def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_
 
         stars = analysis.get("stars", 3)
         tqi = analysis.get("tqi", 70)
-        category = photo.get("category", "Tất cả")
 
         if stars < min_stars:
             continue
@@ -82,13 +83,7 @@ def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_
         if tqi < min_tqi:
             continue
 
-        if "Hoa" in category_filter and "Hoa" not in category:
-            continue
-        if "Chân dung" in category_filter and "Chân dung" not in category and "Con người" not in category:
-            continue
-        if "Thú cưng" in category_filter and "Thú cưng" not in category and "Động vật" not in category:
-            continue
-        if "Tĩnh vật" in category_filter and "Tĩnh vật" not in category and "Nội thất" not in category:
+        if not categories.matches(photo.get("category"), category_filter):
             continue
 
         selected_photos.append(photo)
@@ -104,7 +99,8 @@ def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_
         stars = analysis.get("stars", 5)
 
         base_name = pair.get("baseName", "photo")
-        tags = ["AI_Selected", "VisionCurator", photo.get("category", "Selected")]
+        category_tag = photo.get("categoryLabel") or photo.get("category", "Selected")
+        tags = ["AI_Selected", "VisionCurator", category_tag]
 
         # A pair is transferred as one unit: both members, whichever of them actually exist
         for member_key, target_dir in (("previewPath", jpg_dir), ("rawPath", raw_dir)):

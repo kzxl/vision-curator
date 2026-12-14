@@ -25,7 +25,6 @@ class SidebarFrame(ctk.CTkFrame):
         self.export_mode_val = tk.StringVar(value="📋 Copy Mode")
         self.min_stars_val = tk.StringVar(value="All Ratings")
         self.min_tqi_val = tk.StringVar(value="All TQI")
-        self.category_export_val = tk.StringVar(value="All Categories")
 
         self.grid_rowconfigure(22, weight=1)
         self.grid_columnconfigure(0, weight=1)

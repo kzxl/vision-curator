@@ -47,6 +47,7 @@ Three rules keep this graph honest:
 | --- | --- | --- |
 | `config.py` | Resolve library root and curation folders | `get_library_root`, `default_source_dir`, `image_selected_dir`, `ai_select_dir`, `trash_dir` |
 | `formats.py` | Declare which extensions are previews and RAWs, and find a frame's sibling file | `PREVIEW_EXTENSIONS`, `RAW_EXTENSIONS`, `UNVERIFIED_RAW_EXTENSIONS`, `is_preview`, `is_raw`, `locate_raw`, `locate_preview` |
+| `categories.py` | Stable subject-category ids, their display labels, and the mapping from detector classes | `PORTRAIT`, `FLORAL`, `PET`, `STILL_LIFE`, `category_of`, `label_of`, `matches` |
 | `thresholds.py` | Name every scoring band, bonus and cut-off the photographer tunes | `SHARPNESS_BLURRY_BELOW`, `NOISE_HIGH_ABOVE`, `TQI_BASE`, `STARS_FIVE_TQI_MIN`, `DUPLICATE_DISTANCE_MAX`, `STAGE2_TQI_MIN` |
 | `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
 | `photo_deduplicator.py` | 64-bit dHash clustering, best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
@@ -156,6 +157,10 @@ shape is what `deduplicate_photos` and the GUI iterate over.
 `process_ai_selection` → `{"aiSelectDir", "reportPath", "count", "copiedCount"}`. Each critique record it
 promotes gains `previewFile` / `rawFile` — the file names actually found and written into the notes.
 
+A critique record from `generate_dynamic_visual_critique` carries `category` as a `src/core/categories.py` id
+(`"floral"`, not `"Hoa & Cận cảnh"`) and `categoryLabel` as its English display text. `export_filtered_photos`
+compares the id; only the label reaches a human, in the report and in the Lightroom tag.
+
 `MainWindow.photos_data` → GUI row: `{"stt", "baseName", "previewPath", "rawPath", "status", "analysis", "exif"}`
 where `status` is one of `🎨 AISelect`, `✅ ImageSelected`, `⚪ Unselected`.
 
@@ -184,13 +189,16 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
   filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` and verifying it against samples.
 - Scoring bands come from `src/core/thresholds.py`. A new judgement rule adds a named constant there and a
   pinning test, instead of writing a bare number into the analyzer.
+- Subject categories come from `src/core/categories.py`. A filter compares ids; a label is only ever printed.
+  Adding a bucket means one id, one label, and the detector classes that map into it.
 - A function that reads a photo belongs in `src/core`; a function that paints a photo belongs in `src/gui`.
 - Cross-widget calls use the callbacks passed at construction time, never another widget's `_private` method.
 - `except Exception` must name what failed and what the caller should assume — silent fallback scores are how
   a corrupt file becomes a "low quality photo".
 - Every scoring rule the photographer relies on needs a test built from synthetic images, not from the library.
-- User-visible strings and generated reports are English; `CLASS_NAME_MAP_VI` and the Vietnamese filter
-  keywords are the remaining exceptions and are tracked below.
+- User-visible strings and generated reports are English; the Vietnamese report templates in
+  `ai_stage2_curator.py` and `photo_exporter.py`, plus the read-only legacy keywords in
+  `categories.LEGACY_KEYWORDS`, are the remaining exceptions and are tracked below.
 
 ---
 
@@ -210,10 +218,10 @@ Ordered by how much they cost day to day.
 3. **Legacy Node.js mirror.** `scripts/*.js` re-implements analysis, dedup and export with their own hardcoded
    `d:\Canon 5D2` paths *and* their own copies of the scoring bands, so a change in `thresholds.py` does not
    reach them. Either port the callers to the Python CLI or delete the mirror.
-4. **Mixed-language output.** Core `description` fields, `CLASS_NAME_MAP_VI` and the report templates are
-   Vietnamese while the GUI is English, so `AI_Selection_Notes.md` and the Lightroom tags come out
-   bilingual. `export_filtered_photos` filters on the Vietnamese literals `"Hoa"`, `"Chân dung"`,
-   `"Thú cưng"`, `"Tĩnh vật"` — renaming a category silently breaks filtering.
+4. **Mixed-language output.** Core `description` fields and the Stage 2 / export report templates are still
+   Vietnamese while the GUI is English, so `AI_Selection_Notes.md` comes out bilingual. This is now presentation
+   only: categories travel as the ids in `src/core/categories.py`, and `LEGACY_KEYWORDS` keeps older
+   `.curation_db.json` records filterable. Translating the templates is a copy edit, not a behaviour change.
 5. **Private cross-widget access.** `MainWindow._navigate_photo` calls `PhotoListView._select_photo_card`;
    the public selection API should live on the widget, not on its owner.
 6. **Swallowed failures.** `get_exif_info`, `detect_face_and_eye_quality`, `analyze_color_harmony_palette`

@@ -78,6 +78,17 @@ self.photo_list_view._select_photo_card(base_name)
 - Retuning is a values-only change: a commit that renames a constant and one that moves a number are not the
   same review. If a band moves, say in the commit message which shoots were re-scored.
 
+### Subject categories
+
+- `src/core/categories.py` owns the ids (`"portrait"`, `"floral"`, `"pet"`, `"still_life"`, `"vehicle"`,
+  `"other"`), their display labels and the detector-class mapping. Code branches on the id; only labels,
+  reports and Lightroom tags show text.
+- `export_filtered_photos(..., category_filter=...)` calls `categories.matches`. Comparing a record's category
+  against a display string is a defect — the previous `"Hoa"` / `"Tĩnh vật"` substring checks matched
+  case-sensitively, so `"Tĩnh Vật"` in the same repository filtered to nothing.
+- `LEGACY_KEYWORDS` exists so records written before ids still filter correctly. It is read-only: new code
+  writes ids, and the map loses an entry only once no cache in the library still needs it.
+
 ---
 
 ## 4. Naming
