@@ -187,31 +187,38 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 
 Ordered by how much they cost day to day.
 
-1. **Legacy Node.js mirror.** `scripts/*.js` re-implements analysis, dedup and export with their own
+1. **RAW support is Canon-only in the scanner.** `scan_photo_pairs` and `thumbnail_manager` whitelist
+   `.CR2`/`.CR3`, so `.NEF`, `.ARW`, `.DNG`, `.ORF` and `.RW2` are invisible to pairing and export even though
+   the embedded-JPEG byte scan itself is format-agnostic. Widening the extension list is cheap; verifying it
+   against sample files from other bodies is the actual work.
+2. **Thresholds calibrated on one body.** The sharpness, clipping, noise and TQI bands were tuned against a
+   single DSLR shooting portraits and floral subjects. Sensor resolution and noise behaviour shift the
+   constants, not the algorithm.
+3. **Legacy Node.js mirror.** `scripts/*.js` re-implements analysis, dedup and export with their own
    hardcoded `d:\Canon 5D2` paths, so a scoring change must be made twice. Either port the callers to the
    Python CLI or delete the mirror.
-2. **Mixed-language output.** Core `description` fields, `CLASS_NAME_MAP_VI` and the report templates are
+4. **Mixed-language output.** Core `description` fields, `CLASS_NAME_MAP_VI` and the report templates are
    Vietnamese while the GUI is English, so `AI_Selection_Notes.md` and the Lightroom tags come out
    bilingual. `export_filtered_photos` filters on the Vietnamese literals `"Hoa"`, `"Chân dung"`,
    `"Thú cưng"`, `"Tĩnh vật"` — renaming a category silently breaks filtering.
-3. **Private cross-widget access.** `MainWindow._navigate_photo` calls `PhotoListView._select_photo_card`;
+5. **Private cross-widget access.** `MainWindow._navigate_photo` calls `PhotoListView._select_photo_card`;
    the public selection API should live on the widget, not on its owner.
-4. **Swallowed failures.** `get_exif_info`, `detect_face_and_eye_quality`, `analyze_color_harmony_palette`
+6. **Swallowed failures.** `get_exif_info`, `detect_face_and_eye_quality`, `analyze_color_harmony_palette`
    and `scan_photo_pairs` return plausible defaults on any exception; `analyze_photos_batch_parallel` even
    substitutes `{"tqi": 50, "stars": 3}` for a crash. The curation DB therefore cannot distinguish "no
    metadata" from "could not read the file".
-5. **`copiedFilesCount` is not a file count.** It counts selected photos, incremented even in `--dry-run`
+7. **`copiedFilesCount` is not a file count.** It counts selected photos, incremented even in `--dry-run`
    where no file is transferred.
-6. **Magic thresholds.** TQI weights, sharpness bands, clipping percentages and the star cut-offs are inline
+8. **Magic thresholds.** TQI weights, sharpness bands, clipping percentages and the star cut-offs are inline
    literals; there is no single tuning surface and no test that pins the intended value.
-7. **`stt` as a record key.** Vietnamese abbreviation for "ordinal" survives in the GUI row shape; `index` or
+9. **`stt` as a record key.** Vietnamese abbreviation for "ordinal" survives in the GUI row shape; `index` or
    `ordinal` would read correctly to every contributor.
-8. **Function-level import for a peer module.** `analyze_photos_batch_parallel` imports
-   `src.core.photo_exporter.scan_photo_pairs` inside its body; `photo_exporter` has no dependency back on the
-   analyzer, so the import can be hoisted to the top of the file.
-9. **Dependency surface.** `requirements.txt` pins only lower bounds and lists `ultralytics` as required even
-   though Stage 1 and preview do not use it; there is no lockfile, so a fresh machine is not reproducible.
-10. **No logging.** Diagnostics go to `print()` with emoji prefixes, which cannot be filtered, timestamped or
+10. **Function-level import for a peer module.** `analyze_photos_batch_parallel` imports
+    `src.core.photo_exporter.scan_photo_pairs` inside its body; `photo_exporter` has no dependency back on the
+    analyzer, so the import can be hoisted to the top of the file.
+11. **Dependency surface.** `requirements.txt` pins only lower bounds and lists `ultralytics` as required even
+    though Stage 1 and preview do not use it; there is no lockfile, so a fresh machine is not reproducible.
+12. **No logging.** Diagnostics go to `print()` with emoji prefixes, which cannot be filtered, timestamped or
     redirected to a file when a background thread fails.
-11. **GUI is untested.** CustomTkinter needs a display, so the studio's selection and navigation paths —
+13. **GUI is untested.** CustomTkinter needs a display, so the studio's selection and navigation paths —
     including the stale-frame guard — are covered only by manual smoke testing.

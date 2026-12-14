@@ -1,7 +1,7 @@
 # VisionCurator AI
 
-Two-stage curation studio for Canon 5D Mark II photo libraries. It collapses thousands of burst-shot
-`RAW + JPG` pairs into a small set of technically clean, artistically selected frames — and keeps the
+Two-stage curation studio for RAW+JPG photo libraries, whatever body you shoot with. It collapses thousands
+of burst-shot pairs into a small set of technically clean, artistically selected frames — and keeps the
 original RAW files untouched.
 
 Stage 1 runs locally with OpenCV and perceptual hashing to discard blurry, mis-exposed and duplicated
@@ -77,7 +77,9 @@ Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the sig
 
 - **Python 3.10+** (developed and tested against 3.12)
 - Windows (the launcher and path handling assume Windows; the core engine is portable)
-- A photo library shot in Canon RAW+JPG; `.CR2`, `.CR3`, `.JPG`, `.JPEG`, `.PNG` are recognised
+- A photo library shot in RAW+JPEG. Scanned extensions: `.JPG`, `.JPEG`, `.PNG` as the analyzable preview and
+  `.CR2`, `.CR3` as the RAW member of a pair. Other RAW containers are not matched yet — see
+  [Known limitations](#known-limitations).
 
 ## Install
 
@@ -115,7 +117,8 @@ The library location is resolved by `src/core/config.py` in this order — first
    { "library_root": "D:\\Canon 5D2", "default_folder": "2026_08_02" }
    ```
 
-3. Built-in fallback `d:\Canon 5D2`
+3. Built-in fallback `d:\Canon 5D2` — the author's original library, kept only so the repo runs unchanged on
+   that machine. Set one of the two options above for yours.
 
 `.visioncurator.json` is gitignored, so each machine keeps its own library path.
 
@@ -123,19 +126,19 @@ The library location is resolved by `src/core/config.py` in this order — first
 
 ```bash
 # Stage 1: technical filter + dedup + export into ImageSelected/
-python scripts/run_pipeline.py --dir "D:\Canon 5D2\2026_08_02"
+python scripts/run_pipeline.py --dir "D:\Photos\2026_08_02"
 
 # Preview what Stage 1 would do without touching files
-python scripts/photo_pipeline.py --dir "D:\Canon 5D2\2026_08_02" --dry-run
+python scripts/photo_pipeline.py --dir "D:\Photos\2026_08_02" --dry-run
 
 # Looser/tighter duplicate threshold (default 6)
-python scripts/photo_pipeline.py --dir "D:\Canon 5D2\2026_08_02" --threshold 8
+python scripts/photo_pipeline.py --dir "D:\Photos\2026_08_02" --threshold 8
 
 # Stage 2: AI visual curation into AISelect/
 python scripts/run_ai_stage2.py --dir "2026_08_02"
 
 # Quarantine obviously broken files
-node scripts/photo_cleaner.js --dir "D:\Canon 5D2"
+node scripts/photo_cleaner.js --dir "D:\Photos"
 ```
 
 ## Keyboard shortcuts
@@ -186,10 +189,14 @@ new code is expected to follow.
 
 ## Known limitations
 
+- **RAW containers are Canon-only today.** `scan_photo_pairs` matches `.CR2`/`.CR3`; a `.NEF`, `.ARW`, `.DNG`
+  or `.ORF` sitting next to its JPEG is ignored as a RAW member, so it is neither paired nor exported. The
+  embedded-preview reader is not Canon-specific in its logic, but it has not been verified against other
+  bodies' files.
+- Scoring thresholds were tuned on a library of portraits and floral work shot on one body and lens set.
+  Different sensors (higher resolution, different noise profile) need the bands retuned.
 - The Node.js toolchain in `scripts/` predates the Python engine and duplicates its rules; it still works
   but does not share code with `src/core`.
-- Scoring thresholds are tuned for Canon 5D Mark II portraits and flowers; other bodies or genres need
-  retuning.
 - `imagehash` dHash runs on the JPG preview, so a corrupt preview can hide a RAW-only duplicate.
 - The GUI and `scripts/*.js` have no automated coverage — manual smoke testing only.
 
@@ -199,4 +206,4 @@ Full list with file references: [docs/ARCHITECTURE.md — known debt](docs/ARCHI
 
 MIT — see [LICENSE](LICENSE).
 
-Maintained for the Canon 5D Mark II library at [github.com/kzxl/vision-curator](https://github.com/kzxl/vision-curator).
+Source: [github.com/kzxl/vision-curator](https://github.com/kzxl/vision-curator).

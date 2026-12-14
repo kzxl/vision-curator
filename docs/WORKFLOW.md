@@ -22,10 +22,10 @@ camera shake, blown highlights, crushed shadows, duplicates.
 
 ```bash
 # dry run first: prints what would happen, touches nothing
-python scripts/photo_pipeline.py --dir "D:\Canon 5D2\2026_08_02" --dry-run
+python scripts/photo_pipeline.py --dir "D:\Photos\2026_08_02" --dry-run
 
 # real run
-python scripts/run_pipeline.py --dir "D:\Canon 5D2\2026_08_02"
+python scripts/run_pipeline.py --dir "D:\Photos\2026_08_02"
 ```
 
 | Check | Reject when |

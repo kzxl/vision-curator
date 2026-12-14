@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "vision-curator"
 version = "0.3.0"
-description = "Two-stage AI curation studio for Canon 5D Mark II RAW+JPG photo libraries"
+description = "Two-stage AI curation studio for RAW+JPG photo libraries"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Phong Vo" }]
-keywords = ["photo-curation", "photography", "opencv", "imagehash", "desktop-app"]
+keywords = ["photo-curation", "photography", "image-selection", "opencv", "imagehash", "xmp", "desktop-app"]
 dynamic = ["dependencies"]
 
 [project.optional-dependencies]

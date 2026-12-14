@@ -1,6 +1,6 @@
 ---
 name: photo-analysis
-description: Analyse technical photo quality (focus, exposure, contrast, motion blur) to shortlist keepers from a Canon 5D Mark II DSLR shoot.
+description: Analyse technical photo quality (focus, exposure, contrast, motion blur) to shortlist keepers from a RAW+JPEG shoot on any DSLR or mirrorless body.
 ---
 
 # Photo Analysis Skill

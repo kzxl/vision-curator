@@ -11,15 +11,17 @@ The rules from scanning a memory card through writing the curated output. Implem
 
 ## 1. RAW + JPG pairing
 
-When the camera records RAW+JPG, every frame has two same-named files: `IMG_XXXX.CR2` (the negative) and
-`IMG_XXXX.JPG` (the embedded preview).
+When the camera records RAW+JPG, every frame has two same-named files — on a Canon body that is
+`IMG_1234.CR2` (the negative) and `IMG_1234.JPG` (the embedded preview).
 
-- **Pairing rule**: the JPG drives scoring and hashing — it decodes in milliseconds, the CR2 does not.
+- **Pairing rule**: the JPG drives scoring and hashing — it decodes in milliseconds, the RAW does not.
 - **Golden rule**: on any decision (select / duplicate / discard), **both members move together**. A JPG
-  without its CR2 is a print you can never re-process.
+  without its RAW is a print you can never re-process.
 - Scanning covers the session folder plus `JPG/`, `RAW/` and `JPEG/` sub-folders, and falls back to a
   recursive walk when the top level holds only sub-folders.
-- `.CR3`, `.JPEG` and `.PNG` are recognised alongside `.CR2` and `.JPG`.
+- **Extension whitelist today**: previews `.JPG`, `.JPEG`, `.PNG`; RAW `.CR2`, `.CR3`. RAW from other
+  manufacturers (`.NEF`, `.ARW`, `.DNG`, `.ORF`) is not paired yet — keep the camera-generated JPEG in the
+  same folder so the frame is still curated, and expect to copy the RAW manually.
 
 ---
 
@@ -53,7 +55,7 @@ For each exported file, a sidecar carries the curation decision so it survives t
 | --- | --- |
 | `xmp:Rating` | star rating, clamped to 1–5 |
 | `xmp:Label` | colour label (defaults to `Purple`) |
-| `dc:subject` | tags — `AI_Selected`, `Canon5D2`, category |
+| `dc:subject` | tags — `AI_Selected`, `VisionCurator`, category |
 | `dc:description` | TQI summary |
 
 Writing the sidecar for the JPG also mirrors it onto `<name>.CR2.xmp` when the RAW sibling exists, which is
