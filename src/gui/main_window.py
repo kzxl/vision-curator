@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import messagebox, filedialog
 import customtkinter as ctk
 
+from src.core import config
 from src.core.photo_analyzer import (
     analyze_photo, 
     analyze_photos_batch_parallel, 
@@ -28,14 +29,12 @@ from src.gui.preview_panel import PreviewPanel
 ctk.set_appearance_mode("Dark")
 ctk.set_default_color_theme("dark-blue")
 
-def check_photo_selection_status(base_name, folder_name="2026_08_02"):
-    root_dir = r"d:\Canon 5D2"
-    ai_select_jpg = os.path.join(root_dir, "AISelect", folder_name, "JPG", f"{base_name}.JPG")
-    image_selected_jpg = os.path.join(root_dir, "ImageSelected", "JPG", f"{base_name}.JPG")
+def check_photo_selection_status(base_name, folder_name=None):
+    folder_name = folder_name or config.get_default_folder_name()
 
-    if os.path.exists(ai_select_jpg):
+    if os.path.exists(os.path.join(config.ai_select_dir(folder_name), "JPG", f"{base_name}.JPG")):
         return "🎨 AISelect"
-    elif os.path.exists(image_selected_jpg):
+    elif os.path.exists(os.path.join(config.image_selected_dir(), "JPG", f"{base_name}.JPG")):
         return "✅ ImageSelected"
     else:
         return "⚪ Unselected"
@@ -49,7 +48,7 @@ class MainWindow(ctk.CTk):
         self.minsize(1080, 720)
         self.configure(fg_color="#0F172A")
 
-        self.selected_dir = r"d:\Canon 5D2\2026_08_02"
+        self.selected_dir = config.default_source_dir()
         self.is_processing = False
         self.photos_data = []
         self.active_selection_base_name = None
@@ -143,7 +142,6 @@ class MainWindow(ctk.CTk):
         self.photo_list_view.populate(self.photos_data, filter_choice=criteria)
 
     def _on_nav_section(self, section_name):
-        root_dir = r"d:\Canon 5D2"
         folder_name = os.path.basename(self.selected_dir)
 
         if section_name == "dashboard":
@@ -156,7 +154,7 @@ class MainWindow(ctk.CTk):
             self.sidebar.filter_status_val.set("AISelect")
             self._on_filter_change()
         elif section_name == "imageselected":
-            target = os.path.join(root_dir, "ImageSelected")
+            target = config.image_selected_dir()
             if os.path.exists(target):
                 self.sidebar.set_directory_path(target)
                 self._on_browse_dir(target)
@@ -164,7 +162,7 @@ class MainWindow(ctk.CTk):
                 self.sidebar.filter_status_val.set("ImageSelected")
                 self._on_filter_change()
         elif section_name == "aiselect":
-            target = os.path.join(root_dir, "AISelect", folder_name)
+            target = config.ai_select_dir(folder_name)
             if os.path.exists(target):
                 self.sidebar.set_directory_path(target)
                 self._on_browse_dir(target)
@@ -172,7 +170,7 @@ class MainWindow(ctk.CTk):
                 self.sidebar.filter_status_val.set("AISelect")
                 self._on_filter_change()
         elif section_name == "trash":
-            target = os.path.join(root_dir, "TrashQuarantine", folder_name)
+            target = config.trash_dir(folder_name)
             if os.path.exists(target):
                 self.sidebar.set_directory_path(target)
                 self._on_browse_dir(target)
@@ -385,9 +383,8 @@ class MainWindow(ctk.CTk):
         if not messagebox.askyesno("Confirm Quarantine", f"Are you sure you want to move pair {base_name} to TrashQuarantine?"):
             return
 
-        root_dir = r"d:\Canon 5D2"
         folder_name = os.path.basename(self.selected_dir)
-        trash_dir = os.path.join(root_dir, "TrashQuarantine", folder_name)
+        trash_dir = config.trash_dir(folder_name)
         os.makedirs(trash_dir, exist_ok=True)
 
         jpg_src = os.path.join(self.selected_dir, f"{base_name}.JPG")

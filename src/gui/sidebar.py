@@ -7,6 +7,8 @@ import tkinter as tk
 from tkinter import filedialog
 import customtkinter as ctk
 
+from src.core import config
+
 class SidebarFrame(ctk.CTkFrame):
     def __init__(self, master, on_browse_dir=None, on_filter_change=None, on_run_full_analysis=None, on_export_filtered=None, on_nav_section=None):
         super().__init__(master, width=280, corner_radius=0, fg_color="#0B1120")
@@ -114,7 +116,7 @@ class SidebarFrame(ctk.CTkFrame):
 
         self.dir_entry = ctk.CTkEntry(self, placeholder_text="Folder path...", fg_color="#1E293B", border_color="#334155")
         self.dir_entry.grid(row=11, column=0, padx=16, pady=2, sticky="ew")
-        self.dir_entry.insert(0, r"d:\Canon 5D2\2026_08_02")
+        self.dir_entry.insert(0, config.default_source_dir())
         self.dir_entry.bind("<Return>", lambda e: self._handle_dir_enter())
 
         browse_btn = ctk.CTkButton(

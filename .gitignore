@@ -13,6 +13,9 @@
 *.tmp
 *.log
 
+# Local machine-specific library paths
+.visioncurator.json
+
 # Ignore output curation folders
 AISelect/
 ImageSelected/

@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from datetime import datetime
 from ultralytics import YOLO
+from src.core import config
 from src.core.photo_analyzer import analyze_photo
 
 _YOLO_MODEL = None
@@ -179,9 +180,9 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
     }
 
 def process_ai_selection(folder_name, ai_selections=None, progress_callback=None):
-    root_dir = r"d:\Canon 5D2"
+    root_dir = config.get_library_root()
     source_folder = os.path.join(root_dir, folder_name)
-    image_selected_folder = os.path.join(root_dir, "ImageSelected", "JPG")
+    image_selected_folder = os.path.join(config.image_selected_dir(), "JPG")
 
     if ai_selections is None:
         ai_selections = []
@@ -197,7 +198,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
                 if progress_callback:
                     progress_callback(idx + 1, total_files, file_path, critique)
 
-    ai_select_dir = os.path.join(root_dir, "AISelect", folder_name)
+    ai_select_dir = config.ai_select_dir(folder_name)
     raw_dir = os.path.join(ai_select_dir, "RAW")
     jpg_dir = os.path.join(ai_select_dir, "JPG")
 
@@ -216,7 +217,7 @@ def process_ai_selection(folder_name, ai_selections=None, progress_callback=None
         if not os.path.exists(jpg_src):
             jpg_src = os.path.join(source_folder, f"{base_name}.JPG")
 
-        cr2_src = os.path.join(root_dir, "ImageSelected", "RAW", f"{base_name}.CR2")
+        cr2_src = os.path.join(config.image_selected_dir(), "RAW", f"{base_name}.CR2")
         if not os.path.exists(cr2_src):
             cr2_src = os.path.join(source_folder, f"{base_name}.CR2")
 
