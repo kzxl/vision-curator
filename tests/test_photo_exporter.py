@@ -2,6 +2,8 @@
 
 import os
 
+import pytest
+
 from src.core.photo_exporter import scan_photo_pairs, export_filtered_photos
 
 
@@ -58,6 +60,39 @@ def test_export_transfers_both_members_of_the_pair_and_writes_sidecars(tmp_path)
     assert (out / "JPG" / "IMG_1.xmp").exists()
     assert (out / "RAW" / "IMG_1.CR2.xmp").exists()
     assert result["selectedPhotos"] == photos
+
+
+@pytest.mark.parametrize("raw_ext", [".NEF", ".ARW"])
+def test_export_keeps_a_nikon_or_sony_negative_with_its_preview(tmp_path, raw_ext):
+    """The pair is one unit: a rating the JPEG carries but the negative does not is a lost decision."""
+    raw = _touch(tmp_path / "session" / f"IMG_9{raw_ext}")
+    preview = _touch(tmp_path / "session" / "IMG_9.JPG")
+    photos = [{
+        "analysis": {"fileName": f"IMG_9.JPG", "stars": 5, "tqi": 90, "exif": {}},
+        "pair": {"baseName": "IMG_9", "previewPath": str(preview), "rawPath": str(raw)},
+    }]
+
+    out = tmp_path / "out"
+    export_filtered_photos(str(out), photos, min_stars=4, min_tqi=65)
+
+    assert (out / "RAW" / f"IMG_9{raw_ext}").exists()
+    assert (out / "RAW" / f"IMG_9{raw_ext}.xmp").exists()
+    assert (out / "JPG" / "IMG_9.JPG").exists()
+    assert (out / "JPG" / "IMG_9.xmp").exists()
+
+
+@pytest.mark.parametrize("raw_name", ["IMG_10.NEF", "DSC00010.ARW"])
+def test_scan_pairs_a_vendor_negative_in_raw_with_its_jpg_in_jpg(tmp_path, raw_name):
+    base, ext = os.path.splitext(raw_name)
+
+    _touch(tmp_path / "JPG" / f"{base}.JPG")
+    _touch(tmp_path / "RAW" / raw_name)
+
+    pairs = {pair["baseName"]: pair for pair in scan_photo_pairs(str(tmp_path))}
+
+    assert set(pairs) == {base}
+    assert pairs[base]["previewPath"].endswith(os.path.join("JPG", f"{base}.JPG"))
+    assert pairs[base]["rawPath"].endswith(os.path.join("RAW", raw_name))
 
 
 def _photo(base_name, stars, tqi):

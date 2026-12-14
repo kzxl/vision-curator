@@ -54,7 +54,7 @@ def scan_photo_pairs(dir_path):
                 if formats.is_supported(full_path):
                     record(file_name, full_path)
 
-    # Trả về danh sách tất cả các cặp ảnh (có JPG, có CR2 hoặc có cả hai)
+    # Trả về danh sách tất cả các cặp ảnh (có preview, có RAW, hoặc cả hai)
     return list(pairs_map.values())
 
 def export_filtered_photos(output_dir, photos_data, min_stars=thresholds.EXPORT_MIN_STARS,

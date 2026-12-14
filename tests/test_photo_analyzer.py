@@ -61,6 +61,19 @@ def test_unreadable_file_degrades_to_error_report(tmp_path):
     assert res["exif"]["camera"] == "Unknown"
 
 
+@pytest.mark.parametrize("extension", [".NEF", ".ARW"])
+def test_a_negative_alone_is_reported_instead_of_guessed_at(tmp_path, extension):
+    """Enabling a RAW body puts its files in the grid. OpenCV cannot decode the container, and scoring the
+    small embedded preview against bands tuned on full-size camera JPEGs would invent a verdict."""
+    negative = tmp_path / f"IMG_7{extension}"
+    negative.write_bytes(b"II\x2a\x00\x08\x00\x00\x00" + b"not decodable")
+
+    res = analyze_photo(str(negative))
+
+    assert res["exposureStatus"] == "ERROR"
+    assert res["isQualityPass"] is False
+
+
 def test_tqi_score_stays_inside_percentage_bounds():
     best = calculate_tqi_score(
         500, 500, "NORMAL",

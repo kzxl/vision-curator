@@ -63,11 +63,16 @@ self.photo_list_view._select_photo_card(base_name)
   preview or a negative calls `formats.is_preview` / `formats.is_raw`, and a module that must find a frame's
   other half calls `formats.locate_raw` / `formats.locate_preview`. Literals such as `f"{base}.CR2"` in a
   scanner, exporter or sidecar writer are defects.
-- A format goes into `RAW_EXTENSIONS` only after its pairing, thumbnail and sidecar output have been checked
-  against real files from that body. Everything else sits in `UNVERIFIED_RAW_EXTENSIONS` as documentation of
-  intent, and is ignored at runtime — an unverified file must not be half-exported.
+- A format enters `RAW_EXTENSIONS` with tests covering pairing, embedded-preview extraction and sidecar naming.
+  Opening one real file from that body in the studio and in Lightroom is what turns "enabled" into "supported"
+  in user-facing text; until that happens the gap is written into *Known debt*, not implied by the whitelist.
+- Everything unverified sits in `UNVERIFIED_RAW_EXTENSIONS` as documentation of intent and is ignored at
+  runtime — an unverified file must not be half-exported.
 - The keys of a pair record are format-neutral (`previewPath` / `rawPath`), so a `.NEF` is not stored under a
   `.CR2`-shaped name.
+- The embedded-preview scan reads the largest *complete* JPEG in the window, never a fixed segment index:
+  bodies differ in which preview they write first. The window itself is `thumbnail_manager.EMBEDDED_JPEG_SCAN_BYTES`,
+  a bound on I/O rather than a scoring band, so it lives beside the reader instead of in `thresholds.py`.
 - A string shown to the photographer is built with `formats.display_name(base_name, actual_path)`. Writing
   `f"{base_name}.JPG"` in a title, status line or details panel is a defect: it mislabels a `.PNG` or a
   RAW-only frame, and the studio has no test layer to catch that.
@@ -119,7 +124,8 @@ a score is **TQI**, a keeper is a **best shot**, a rejection is a **quarantine**
 - Docstrings on public functions state the contract — units, range, and what `None` means. Not a restatement
   of the signature.
 - Comments explain **why**: a hidden constraint, an invariant, a workaround. `# 1. Quét thư mục chính` is
-  noise; `# preview JPEG is embedded in the first 8MB of a CR2` is worth keeping.
+  noise; `# Nikon and Sony write the preview before the thumbnail, so pick by size, not by position` is worth
+  keeping.
 - No commented-out code, no task-local narration (`# added for the zoom ticket`).
 - Comments and docstrings are English.
 
@@ -189,7 +195,8 @@ These are product requirements, not optimisations:
   `ai_stage2_curator.get_yolo_model`), never at import time.
 - **Cache at two layers** for thumbnails: RAM keyed by path, disk keyed by base name.
 - **Bound the work.** Batch analysis uses a fixed pool; caches have an explicit size ceiling.
-- Prefer the JPG preview for scoring; touch `.CR2` only for embedding extraction or the final copy.
+- Prefer the camera JPEG preview for scoring; a negative is touched for embedded-preview extraction (grid
+  thumbnail, zoom viewer) and for the final copy, never to invent a technical score it cannot support.
 
 ---
 

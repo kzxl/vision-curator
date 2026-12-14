@@ -81,8 +81,8 @@ Every frame gets a **TQI** (Technical Quality Index, 0–100) built from the sig
 - **Python 3.10+** (developed and tested against 3.12)
 - Windows (the launcher and path handling assume Windows; the core engine is portable)
 - A photo library shot in RAW+JPEG. The scanned extensions live in [`src/core/formats.py`](src/core/formats.py):
-  `.JPG`, `.JPEG`, `.PNG` as the analyzable preview and `.CR2`, `.CR3` as the RAW member of a pair. Other RAW
-  containers are declared in that file but disabled until verified against real files — see
+  `.JPG`, `.JPEG`, `.PNG` as the analyzable preview and `.CR2`, `.CR3`, `.NEF`, `.ARW` as the RAW member of a
+  pair. `.DNG`, `.ORF`, `.RW2` and `.RAF` are declared in that file but stay disabled — see
   [Known limitations](#known-limitations).
 
 ## Install
@@ -193,10 +193,15 @@ new code is expected to follow.
 
 ## Known limitations
 
-- **RAW containers are Canon-only today.** `src/core/formats.py` puts `.CR2`/`.CR3` in the active whitelist, so
-  a `.NEF`, `.ARW`, `.DNG` or `.ORF` sitting next to its JPEG is ignored as a RAW member — neither paired nor
-  exported. The other bodies are listed as unverified in that file; the embedded-preview reader is not
-  Canon-specific in its logic, but it has not been verified against their files.
+- **Nikon and Sony negatives are enabled but not field-verified.** `.CR2`/`.CR3` are checked against the
+  author's library; `.NEF`/`.ARW` are in the whitelist with pairing, embedded-preview and sidecar behaviour
+  covered by fixtures ([`tests/test_thumbnail_manager.py`](tests/test_thumbnail_manager.py)), but no output has
+  been opened against a real Nikon or Sony file. `.DNG`, `.ORF`, `.RW2` and `.RAF` stay in
+  `UNVERIFIED_RAW_EXTENSIONS`, so a negative of those bodies next to its JPEG is ignored — neither paired nor
+  exported.
+- **A negative alone cannot be scored.** OpenCV decodes the camera JPEG, not the RAW container, so a frame
+  without its `.JPG` sibling is analysed as `exposureStatus: "ERROR"` and fails the filter. It still previews in
+  the studio through the embedded JPEG, and its rating writes to `<name>.<RAW>.xmp`.
 - Scoring thresholds were tuned on a library of portraits and floral work shot on one body and lens set.
   Different sensors (higher resolution, different noise profile) need the bands retuned.
 - The Node.js toolchain in `scripts/` predates the Python engine and duplicates its rules; it still works

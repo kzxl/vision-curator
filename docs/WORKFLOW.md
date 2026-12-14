@@ -61,7 +61,7 @@ a rejection reason in the notes file.
 
 | Path | Contents |
 | --- | --- |
-| `RAW/` | `.CR2` of each selected frame |
+| `RAW/` | the negative of each selected frame (`.CR2`, `.CR3`, `.NEF`, `.ARW`) |
 | `JPG/` | matching preview |
 | `AI_Selection_Notes.md` | per-image critique: subject, lighting, composition, TQI, verdict |
 

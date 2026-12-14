@@ -3,6 +3,12 @@
 20*_*
 *.CR2
 *.cr2
+*.CR3
+*.cr3
+*.NEF
+*.nef
+*.ARW
+*.arw
 *.JPG
 *.jpg
 *.jpeg

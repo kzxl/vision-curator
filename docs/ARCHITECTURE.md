@@ -173,7 +173,7 @@ where `status` is one of `🎨 AISelect`, `✅ ImageSelected`, `⚪ Unselected`.
 | Analysis results | `<session>/.curation_db.json` | `baseName` | delete the file |
 | Thumbnails in RAM | `thumbnail_manager._MEM_CACHE` (max 1000) | absolute image path | process restart, `clear_thumbnail_cache` |
 | Thumbnails on disk | `<session>/.curation_thumbnails/thumb_<base>.jpg` | image base name | delete the folder |
-| RAW preview | embedded JPEG read from the first 8 MB of `.CR2` | — | — |
+| RAW preview | largest complete embedded JPEG within the first `thumbnail_manager.EMBEDDED_JPEG_SCAN_BYTES` (8 MB) of a TIFF-based RAW | — | — |
 
 The disk and RAM layers are keyed by path, so moving a session folder invalidates thumbnails but not the
 analysis cache (which lives inside the folder).
@@ -186,7 +186,8 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 
 - Paths come from `src/core/config.py`. No drive-letter literals anywhere else.
 - File-format decisions come from `src/core/formats.py`. No other module lists extensions or builds a sibling
-  filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` and verifying it against samples.
+  filename; supporting a new body means adding one entry to `RAW_EXTENSIONS` plus the pairing, thumbnail and
+  sidecar tests that entry implies.
   A label that shows a file name calls `formats.display_name`, so a `.CR3`-only or `.PNG` frame is not printed
   as `.JPG`.
 - Scoring bands come from `src/core/thresholds.py`. A new judgement rule adds a named constant there and a
@@ -208,11 +209,12 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
 
 Ordered by how much they cost day to day.
 
-1. **RAW support is Canon-only by verification, not by structure.** Every format decision now reads
-   `src/core/formats.py`, where `.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RW2` and `.RAF` are declared in
-   `UNVERIFIED_RAW_EXTENSIONS` but deliberately left out of `RAW_EXTENSIONS`, so they stay invisible to
-   pairing, thumbnails and export. The embedded-JPEG byte scan is already format-agnostic; the missing step is
-   a person checking output against sample files from each body, then promoting the extension.
+1. **Nikon and Sony are enabled on fixtures, not on files.** `.CR2`/`.CR3` are checked against the author's
+   library; `.NEF`/`.ARW` sit in `RAW_EXTENSIONS` with pairing, embedded-preview and sidecar behaviour pinned by
+   `tests/test_thumbnail_manager.py`, which builds TIFF-shaped stand-ins rather than borrowing a real card
+   dump. What remains unproven is where each body puts its preview and how big it is: a preview that starts
+   beyond `EMBEDDED_JPEG_SCAN_BYTES` falls back to the smaller embedded JPEG. `.DNG`, `.ORF`, `.RW2` and `.RAF`
+   are declared in `UNVERIFIED_RAW_EXTENSIONS` and stay invisible to pairing, thumbnails and export.
 2. **Thresholds calibrated on one body.** Every band now lives in `src/core/thresholds.py`, so retuning is one
    reviewed file rather than a hunt through the analyzer — but the values themselves were fitted to a single
    DSLR shooting portraits and floral subjects. Sensor resolution and noise behaviour shift the constants, not

@@ -5,17 +5,19 @@ Every module that has to ask "is this file a preview, a RAW, or neither?" import
 support means editing one tuple instead of hunting literals through the scanner, the thumbnail cache, the
 XMP writer and the exporter.
 
-`RAW_EXTENSIONS` only contains formats verified against files in the author's library.
-`UNVERIFIED_RAW_EXTENSIONS` names formats the decoding path should handle in principle but that nobody has
-confirmed yet — they stay out of `RAW_EXTENSIONS` until a sample from a real body is checked, so an
-unverified file is ignored instead of silently mis-exported.
+`RAW_EXTENSIONS` lists the formats whose pairing, embedded-preview and sidecar behaviour is covered by
+tests. Canon is checked against files from the author's library; Nikon (`.NEF`) and Sony (`.ARW`) are enabled
+on fixtures that reproduce the TIFF container layout, so a real-file spot check is still worth doing before
+trusting an export of someone else's shoot.
+`UNVERIFIED_RAW_EXTENSIONS` names formats the decoding path should handle in principle but that remain out of
+`RAW_EXTENSIONS`, so an unverified file is ignored instead of silently half-exported.
 """
 
 import os
 
 PREVIEW_EXTENSIONS = (".jpg", ".jpeg", ".png")
-RAW_EXTENSIONS = (".cr2", ".cr3")
-UNVERIFIED_RAW_EXTENSIONS = (".nef", ".arw", ".dng", ".orf", ".rw2", ".raf")
+RAW_EXTENSIONS = (".cr2", ".cr3", ".nef", ".arw")
+UNVERIFIED_RAW_EXTENSIONS = (".dng", ".orf", ".rw2", ".raf")
 
 # Sub-folders a camera or a previous export may split a session into (IMG_1234.JPG vs IMG_1234.CR2).
 MEDIA_SUBFOLDERS = ("jpg", "jpeg", "raw")

@@ -62,7 +62,8 @@ Rules the engine uses to score a frame. Every number below is a named constant i
 
 ## 3. Per-frame procedure
 
-1. Read the JPG preview that ships with the `.CR2`.
+1. Read the camera JPEG preview that ships beside the negative (`.CR2`, `.CR3`, `.NEF`, `.ARW`). Scoring reads
+   that JPEG only — a negative with no JPEG beside it is shown and exported, but never given a technical score.
 2. Convert once to grayscale; reuse it for every downstream signal.
 3. Compute sharpness, focal sharpness, face/eye, palette, horizon, noise, bokeh, clipping, saturation.
 4. Derive the aesthetic, crop and emotion sub-scores.

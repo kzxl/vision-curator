@@ -4,7 +4,6 @@ src/core/thumbnail_manager.py - Two-tier (RAM + disk) thumbnail cache with embed
 
 import os
 import io
-import re
 from PIL import Image
 
 from src.core import formats
@@ -12,6 +11,14 @@ from src.core import formats
 THUMB_WIDTH = 240
 THUMB_HEIGHT = 160
 THUMB_DIR_NAME = ".curation_thumbnails"
+
+# A TIFF-based negative carries its previews as JPEG segments near the start of the file. How many there are,
+# and which one comes first, differs between bodies, so only the head of the file is read and the largest
+# complete segment wins. A segment that starts inside the window but does not finish is skipped, not truncated.
+EMBEDDED_JPEG_SCAN_BYTES = 8 * 1024 * 1024
+
+JPEG_SOI = b"\xFF\xD8\xFF"
+JPEG_EOI = b"\xFF\xD9"
 
 # Cache trong bộ nhớ RAM (In-Memory Cache)
 _MEM_CACHE = {}
@@ -36,26 +43,39 @@ def get_thumbnail_file_path(image_path):
     thumb_filename = f"thumb_{base_name}.jpg"
     return os.path.join(thumb_dir, thumb_filename)
 
-def extract_embedded_jpeg(raw_path):
-    """Pull the largest embedded JPEG preview out of a RAW file in about 5ms (byte scan, no decoder)"""
+def _complete_jpegs(data):
+    """Non-overlapping JPEG slices fully contained in `data`, in file order."""
+    segments = []
+    cursor = 0
+    while True:
+        start = data.find(JPEG_SOI, cursor)
+        if start == -1:
+            return segments
+        end = data.find(JPEG_EOI, start)
+        if end == -1:
+            return segments  # the rest of the file is outside the window; anything cut off is undecodable
+        segments.append(data[start:end + 2])
+        cursor = end + 2
+
+def extract_embedded_jpeg(raw_path, limit=EMBEDDED_JPEG_SCAN_BYTES):
+    """
+    The largest complete embedded JPEG inside the first `limit` bytes of a RAW file (byte scan, no decoder).
+
+    The preview is picked by size rather than by position: the IFD thumbnail is always the smaller JPEG, but
+    which one a vendor writes first differs between Canon, Nikon and Sony bodies.
+    """
     try:
         with open(raw_path, "rb") as f:
-            data = f.read(8 * 1024 * 1024) # Đọc 8MB đầu (đủ chứa toàn bộ embedded preview)
-        
-        jpeg_starts = [m.start() for m in re.finditer(b"\xFF\xD8\xFF", data)]
-        if len(jpeg_starts) >= 2:
-            offset = jpeg_starts[1] # Preview JPEG độ phân giải cao
-            end_offset = data.find(b"\xFF\xD9", offset)
-            if end_offset != -1:
-                return data[offset:end_offset+2]
-        elif len(jpeg_starts) == 1:
-            offset = jpeg_starts[0]
-            end_offset = data.find(b"\xFF\xD9", offset)
-            if end_offset != -1:
-                return data[offset:end_offset+2]
+            data = f.read(limit)
     except Exception as e:
         print(f"⚠️ Failed to read embedded JPEG from {raw_path}: {e}")
-    return None
+        return None
+
+    candidates = _complete_jpegs(data)
+    if not candidates:
+        print(f"⚠️ No complete embedded JPEG within {limit} bytes of {raw_path}")
+        return None
+    return max(candidates, key=len)
 
 def load_image_auto(image_path):
     """
@@ -74,7 +94,7 @@ def load_image_auto(image_path):
 
 def get_or_create_thumbnail(image_path, size=(THUMB_WIDTH, THUMB_HEIGHT)):
     """
-    Lấy thumbnail từ RAM -> Đĩa (.curation_thumbnails) -> Sinh mới từ ảnh gốc (.JPG hoặc .CR2).
+    Lấy thumbnail từ RAM -> Đĩa (.curation_thumbnails) -> Sinh mới từ file nguồn (preview hoặc embedded JPEG của RAW).
     """
     if not image_path or not os.path.exists(image_path):
         return None
@@ -96,7 +116,7 @@ def get_or_create_thumbnail(image_path, size=(THUMB_WIDTH, THUMB_HEIGHT)):
         except Exception:
             pass
 
-    # 3. Tạo mới thumbnail từ ảnh gốc (.JPG hoặc trích xuất từ .CR2)
+    # 3. Tạo mới thumbnail từ file nguồn (đọc trực tiếp hoặc trích embedded JPEG từ RAW)
     try:
         img = load_image_auto(image_path)
         if img is None:

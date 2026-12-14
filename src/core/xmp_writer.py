@@ -34,7 +34,7 @@ XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="VisionCurator AI 
 def write_adobe_xmp_sidecar(image_path, stars=5, tags=None, description="", label="Purple"):
     """
     Write the .xmp sidecar for an image and mirror it onto its RAW sibling when one exists.
-    IMG_9458.JPG -> IMG_9458.xmp (+ IMG_9458.CR2.xmp when the negative is present).
+    IMG_9458.JPG -> IMG_9458.xmp (+ IMG_9458.<RAW>.xmp when the negative is present).
     """
     if not image_path:
         return None

@@ -11,8 +11,8 @@ The rules from scanning a memory card through writing the curated output. Implem
 
 ## 1. RAW + JPG pairing
 
-When the camera records RAW+JPG, every frame has two same-named files — on a Canon body that is
-`IMG_1234.CR2` (the negative) and `IMG_1234.JPG` (the embedded preview).
+When the camera records RAW+JPG, every frame has two same-named files — a negative (`IMG_1234.CR2` on Canon,
+`IMG_1234.NEF` on Nikon, `DSC00432.ARW` on Sony) and its embedded preview `IMG_1234.JPG`.
 
 - **Pairing rule**: the JPG drives scoring and hashing — it decodes in milliseconds, the RAW does not.
 - **Golden rule**: on any decision (select / duplicate / discard), **both members move together**. A JPG
@@ -20,10 +20,11 @@ When the camera records RAW+JPG, every frame has two same-named files — on a C
 - Scanning covers the session folder plus `JPG/`, `RAW/` and `JPEG/` sub-folders, and falls back to a
   recursive walk when the top level holds only sub-folders.
 - **Extension whitelist lives in [`src/core/formats.py`](../../../src/core/formats.py)**: previews
-  `PREVIEW_EXTENSIONS` = `.JPG`, `.JPEG`, `.PNG`; RAW `RAW_EXTENSIONS` = `.CR2`, `.CR3`. Other bodies
-  (`.NEF`, `.ARW`, `.DNG`, `.ORF`, `.RW2`, `.RAF`) are listed in `UNVERIFIED_RAW_EXTENSIONS` and stay ignored
-  until checked against sample files — keep the camera-generated JPEG in the same folder so the frame is still
-  curated, and expect to copy an unverified RAW manually.
+  `PREVIEW_EXTENSIONS` = `.JPG`, `.JPEG`, `.PNG`; RAW `RAW_EXTENSIONS` = `.CR2`, `.CR3`, `.NEF`, `.ARW`.
+  `.DNG`, `.ORF`, `.RW2`, `.RAF` are listed in `UNVERIFIED_RAW_EXTENSIONS` and stay ignored until they get the
+  same pairing, thumbnail and sidecar coverage — keep the camera-generated JPEG in the same folder so the frame
+  is still curated, and expect to copy a disabled RAW manually. A negative with no JPEG beside it previews and
+  exports fine but scores as `exposureStatus: "ERROR"`, because OpenCV cannot decode the container.
 
 ---
 
@@ -32,7 +33,7 @@ When the camera records RAW+JPG, every frame has two same-named files — on a C
 ```
 <library_root>/
 ├── ImageSelected/              # Stage 1 technical survivors
-│   ├── RAW/                    #   original .CR2
+│   ├── RAW/                    #   the negative
 │   └── JPG/                    #   matching preview
 ├── AISelect/<session>/         # Stage 2 curated keepers
 │   ├── RAW/
