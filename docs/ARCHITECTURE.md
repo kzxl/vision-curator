@@ -49,6 +49,7 @@ Three rules keep this graph honest:
 | `formats.py` | Declare which extensions are previews and RAWs, and find a frame's sibling file | `PREVIEW_EXTENSIONS`, `RAW_EXTENSIONS`, `UNVERIFIED_RAW_EXTENSIONS`, `is_preview`, `is_raw`, `locate_raw`, `locate_preview` |
 | `categories.py` | Stable subject-category ids, their display labels, and the mapping from detector classes | `PORTRAIT`, `FLORAL`, `PET`, `STILL_LIFE`, `category_of`, `label_of`, `matches` |
 | `thresholds.py` | Name every scoring band, bonus and cut-off the photographer tunes | `SHARPNESS_BLURRY_BELOW`, `NOISE_HIGH_ABOVE`, `TQI_BASE`, `STARS_FIVE_TQI_MIN`, `DUPLICATE_DISTANCE_MAX`, `STAGE2_TQI_MIN` |
+| `image_stats.py` | Reduce a whole frame without materialising a float64 copy of it | `means`, `stddev`, `percentiles` |
 | `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
 | `photo_deduplicator.py` | 64-bit dHash clustering, best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
 | `photo_exporter.py` | RAW+JPG discovery, filtered export, Lightroom sidecars, Markdown report | `scan_photo_pairs`, `export_filtered_photos`, `export_organized_photos` |
@@ -194,6 +195,9 @@ These are enforced in review; the long version lives in [DESIGN_STANDARD.md](DES
   pinning test, instead of writing a bare number into the analyzer.
 - Subject categories come from `src/core/categories.py`. A filter compares ids; a label is only ever printed.
   Adding a bucket means one id, one label, and the detector classes that map into it.
+- A reduction over a decoded frame goes through `src/core/image_stats.py`. `np.std`, `np.var` and
+  `np.percentile` on a 24 MP frame each allocate a ~190 MB float64 copy, which is what caps a batch run;
+  the streaming equivalents cost the same values.
 - A function that reads a photo belongs in `src/core`; a function that paints a photo belongs in `src/gui`.
 - Cross-widget calls use the callbacks passed at construction time, never another widget's `_private` method.
 - `except Exception` must name what failed and what the caller should assume — silent fallback scores are how

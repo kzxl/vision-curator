@@ -6,6 +6,7 @@ Dựa trên tiêu chuẩn nghiên cứu Thẩm mỹ Nghệ thuật Visual AVA Da
 import cv2
 
 from src.core import thresholds
+from src.core import image_stats
 import numpy as np
 
 def evaluate_nima_aesthetic_score(img, gray_img):
@@ -24,8 +25,8 @@ def evaluate_nima_aesthetic_score(img, gray_img):
 
     # 1. Đánh giá Mùa sắc & Độ bão hòa (Color Harmony & Vibrancy)
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    sat_mean = float(np.mean(hsv[:, :, 1]))
-    hue_std = float(np.std(hsv[:, :, 0]))
+    sat_mean = image_stats.means(hsv)[1]
+    hue_std = image_stats.stddev(hsv[:, :, 0])
 
     color_score = thresholds.AESTHETIC_COLOR_BASE
     if thresholds.AESTHETIC_SATURATION_OK_MIN <= sat_mean <= thresholds.AESTHETIC_SATURATION_OK_MAX:
@@ -65,7 +66,7 @@ def evaluate_nima_aesthetic_score(img, gray_img):
 
     # 3. Đánh giá Độ trong trẻo & Nhiễu ISO (Technical Purity)
     blurred = cv2.GaussianBlur(gray_img, (5, 5), 0)
-    noise_val = float(np.std(cv2.absdiff(gray_img, blurred)))
+    noise_val = image_stats.stddev(cv2.absdiff(gray_img, blurred))
 
     tech_purity = thresholds.AESTHETIC_PURITY_BASE
     if noise_val < thresholds.AESTHETIC_NOISE_CLEAN_BELOW:
@@ -78,7 +79,7 @@ def evaluate_nima_aesthetic_score(img, gray_img):
     tech_purity = max(thresholds.AESTHETIC_SCORE_MIN, min(thresholds.AESTHETIC_SCORE_MAX, tech_purity))
 
     # 4. Đánh giá Dải Phơi Sáng (Dynamic Range & Exposure Balance)
-    avg_lum = float(np.mean(gray_img))
+    avg_lum = image_stats.means(gray_img)[0]
     exp_score = thresholds.AESTHETIC_EXPOSURE_BASE
     if thresholds.AESTHETIC_LUMA_OK_MIN <= avg_lum <= thresholds.AESTHETIC_LUMA_OK_MAX:
         exp_score += thresholds.AESTHETIC_LUMA_OK_BONUS

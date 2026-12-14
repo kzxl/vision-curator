@@ -11,6 +11,7 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from src.core import thresholds
+from src.core import image_stats
 from src.core.photo_exporter import scan_photo_pairs
 from src.core.nima_aesthetic_engine import evaluate_nima_aesthetic_score
 from src.core.smart_crop_engine import calculate_golden_ratio_smart_crop
@@ -123,6 +124,16 @@ def get_exif_info(file_path):
 
     return exif_data
 
+def _laplacian_variance(gray_patch):
+    """
+    Focus metric: variance of the 3x3 Laplacian response.
+
+    The kernel is float32 because its output over uint8 pixels is integral and fits exactly,
+    which halves the buffer a 24 MP frame needs; the reduction then streams that buffer instead
+    of copying it to float64 first.
+    """
+    return image_stats.stddev(cv2.Laplacian(gray_patch, cv2.CV_32F)) ** 2
+
 def detect_subject_focal_sharpness(gray_img):
     if gray_img is None or gray_img.size == 0:
         return {"hasSubjectPoints": False, "pointCount": 0, "focalSharpness": 0.0}
@@ -142,7 +153,7 @@ def detect_subject_focal_sharpness(gray_img):
         x1, x2 = max(0, x - patch_size), min(width, x + patch_size)
         patch = gray_img[y1:y2, x1:x2]
         if patch.size > 100:
-            crop_vars.append(cv2.Laplacian(patch, cv2.CV_64F).var())
+            crop_vars.append(_laplacian_variance(patch))
 
     avg_focal_sharpness = float(np.mean(crop_vars)) if crop_vars else 0.0
 
@@ -181,7 +192,7 @@ def detect_face_and_eye_quality(gray_img):
                 for (ex, ey, ew, eh) in eyes:
                     eye_patch = face_roi[ey:ey+eh, ex:ex+ew]
                     if eye_patch.size > 50:
-                        eye_sharpness_list.append(cv2.Laplacian(eye_patch, cv2.CV_64F).var())
+                        eye_sharpness_list.append(_laplacian_variance(eye_patch))
 
         avg_eye_sharpness = float(np.mean(eye_sharpness_list)) if eye_sharpness_list else 0.0
 
@@ -268,8 +279,7 @@ def analyze_horizon_and_lighting_style(gray_img, img):
         avg_tilt = float(np.mean(tilt_angles)) if tilt_angles else 0.0
         is_straight = abs(avg_tilt) <= 1.5
 
-        b, g, r = cv2.split(img)
-        mean_r, mean_b = float(np.mean(r)), float(np.mean(b))
+        mean_b, _mean_g, mean_r = image_stats.means(img)[:3]
         lighting_style = "NATURAL"
 
         if mean_r > mean_b * 1.35:
@@ -291,7 +301,7 @@ def estimate_noise_level(gray_img):
 
     blurred = cv2.GaussianBlur(gray_img, (5, 5), 0)
     noise_diff = cv2.absdiff(gray_img, blurred)
-    noise_val = float(np.std(noise_diff))
+    noise_val = image_stats.stddev(noise_diff)
 
     status = "CLEAN"
     desc = "Ảnh mịn màng, noise rất thấp"
@@ -315,7 +325,7 @@ def estimate_bokeh_and_dof(gray_img, focal_sharpness):
 
     top_edge = gray_img[0:b_h, :]
     bottom_edge = gray_img[height - b_h:height, :]
-    border_var = float((cv2.Laplacian(top_edge, cv2.CV_64F).var() + cv2.Laplacian(bottom_edge, cv2.CV_64F).var()) / 2.0)
+    border_var = (_laplacian_variance(top_edge) + _laplacian_variance(bottom_edge)) / 2.0
 
     dof_style = "BALANCED_DOF"
     dof_desc = "Độ sâu trường ảnh vừa phải"
@@ -338,8 +348,7 @@ def analyze_clipping_and_range(gray_img):
     highlight_clipped = (np.count_nonzero(gray_img >= thresholds.PIXEL_SATURATED_MIN) / total_pixels) * 100.0
     shadow_clipped = (np.count_nonzero(gray_img <= thresholds.PIXEL_CRUSHED_MAX) / total_pixels) * 100.0
 
-    p5 = np.percentile(gray_img, 5)
-    p95 = np.percentile(gray_img, 95)
+    p5, p95 = image_stats.percentiles(gray_img, (5, 95))
     dynamic_range = round(float(p95 - p5), 1)
 
     clip_status = "BALANCED_RANGE"
@@ -365,11 +374,9 @@ def analyze_clipping_and_range(gray_img):
 
 def analyze_color_saturation_and_tone(img):
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    sat_mean = float(np.mean(hsv[:, :, 1]))
+    sat_mean = image_stats.means(hsv)[1]
 
-    b, g, r = cv2.split(img)
-    mean_r = float(np.mean(r))
-    mean_b = float(np.mean(b))
+    mean_b, _mean_g, mean_r = image_stats.means(img)[:3]
     tone_diff = mean_r - mean_b
 
     sat_status = "BALANCED_SAT"
@@ -523,7 +530,7 @@ def analyze_photo(file_path):
         }
 
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    laplacian_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+    laplacian_var = _laplacian_variance(gray)
     sharpness_score = round(laplacian_var, 1)
 
     focal_analysis = detect_subject_focal_sharpness(gray)
@@ -544,7 +551,7 @@ def analyze_photo(file_path):
     # 3. Mini-AI Emotion & Smile Detector Engine
     emotion_analysis = detect_portrait_emotion_and_smile(gray, face_analysis)
 
-    avg_brightness = float(np.mean(gray))
+    avg_brightness = float(image_stats.means(gray)[0])
 
     exposure_status = "NORMAL"
     if avg_brightness < thresholds.UNDEREXPOSED_BELOW:

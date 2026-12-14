@@ -12,6 +12,7 @@ from ultralytics import YOLO
 from src.core import config
 from src.core import categories
 from src.core import formats
+from src.core import image_stats
 from src.core import thresholds
 from src.core.photo_analyzer import analyze_photo
 
@@ -30,9 +31,8 @@ def detect_floral_botanical_features(img):
         return False
 
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    b, g, r = cv2.split(img)
-    mean_r, mean_g, mean_b = float(np.mean(r)), float(np.mean(g)), float(np.mean(b))
-    sat_mean = float(np.mean(hsv[:, :, 1]))
+    mean_b, mean_g, mean_r = image_stats.means(img)[:3]
+    sat_mean = image_stats.means(hsv)[1]
 
     has_green_bg = mean_g > (mean_b * 1.15)
     has_flower_petal_color = (mean_r > mean_b * 1.15) or (sat_mean > 65.0)
