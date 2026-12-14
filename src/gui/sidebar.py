@@ -44,7 +44,7 @@ class SidebarFrame(ctk.CTkFrame):
 
         subtitle_label = ctk.CTkLabel(
             logo_frame, 
-            text="Canon 5D Mark II Photo Studio", 
+            text="AI Photo Curation Studio", 
             font=ctk.CTkFont(size=11),
             text_color="#64748B"
         )

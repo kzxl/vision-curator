@@ -145,7 +145,7 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
             f"  • Kỹ thuật TQI: Đạt {tqi}/100 điểm với độ nét lấy nét {eff_sharpness}\n"
             f"  • Chất lượng: {noise.get('description', '')}\n"
             f"  • Bảng màu Palette: {palette_hex_str} (Color Harmony: {palette.get('colorHarmonyScore', 80)}/100)\n"
-            f"  • Thông số Canon: {exif_str}\n"
+            f"  • Thông số EXIF: {exif_str}\n"
             f"  • Kết luận: Đủ tiêu chuẩn tuyển chọn nhiếp ảnh cao."
         )
     else:
@@ -163,7 +163,7 @@ def generate_dynamic_visual_critique(file_path, analysis=None):
             f"  • Điểm Thẩm Mỹ NIMA: {n_score}/10.0\n"
             f"  • Lý do từ chối: {reason_str}\n"
             f"  • Điểm TQI: {tqi}/100 điểm (Độ nét: {eff_sharpness})\n"
-            f"  • Thông số Canon: {exif_str}\n"
+            f"  • Thông số EXIF: {exif_str}\n"
             f"  • Kết luận: Không đủ tiêu chuẩn tuyển chọn cao."
         )
 

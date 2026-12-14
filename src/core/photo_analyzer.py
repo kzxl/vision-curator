@@ -86,7 +86,7 @@ def save_cached_analysis(folder_path, records_data):
 
 def get_exif_info(file_path):
     exif_data = {
-        "camera": "Canon EOS 5D Mark II",
+        "camera": "Unknown",
         "iso": "N/A",
         "aperture": "N/A",
         "shutterSpeed": "N/A",
@@ -516,7 +516,7 @@ def analyze_photo(file_path):
             "bokehAnalysis": {"borderSharpness": 0, "dofStyle": "UNKNOWN"},
             "clippingAnalysis": {"dynamicRange": 0, "clipStatus": "UNKNOWN"},
             "colorAnalysis": {"saturationVal": 0, "satStatus": "UNKNOWN", "toneStatus": "UNKNOWN"},
-            "exif": {"camera": "Canon EOS 5D Mark II", "iso": "N/A", "aperture": "N/A", "shutterSpeed": "N/A", "focalLength": "N/A"},
+            "exif": {"camera": "Unknown", "iso": "N/A", "aperture": "N/A", "shutterSpeed": "N/A", "focalLength": "N/A"},
             "composition": {"style": "UNKNOWN", "description": "Không thể đọc file ảnh", "compositionScore": 0}
         }
 

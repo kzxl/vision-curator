@@ -112,7 +112,7 @@ def export_filtered_photos(output_dir, photos_data, min_stars=4, min_tqi=65, cat
         stars = analysis.get("stars", 5)
 
         base_name = pair.get("baseName", "photo")
-        tags = ["AI_Selected", "Canon5D2", photo.get("category", "Selected")]
+        tags = ["AI_Selected", "VisionCurator", photo.get("category", "Selected")]
 
         if pair.get("jpgPath") and os.path.exists(pair["jpgPath"]):
             dest_jpg = os.path.join(jpg_dir, os.path.basename(pair["jpgPath"]))

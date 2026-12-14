@@ -1,9 +1,9 @@
 @echo off
-title VisionCurator AI - Canon 5D Mark II Studio
+title VisionCurator AI - Photo Curation Studio
 color 0A
 
 echo =========================================================================
-echo    VISIONCURATOR AI - CANON 5D MARK II STUDIO (DESKTOP APP)
+echo    VISIONCURATOR AI - PHOTO CURATION STUDIO (DESKTOP APP)
 echo =========================================================================
 echo.
 

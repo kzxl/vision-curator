@@ -3,7 +3,7 @@
 Resolution order (first match wins):
   1. Environment variable  VISIONCURATOR_ROOT / VISIONCURATOR_DEFAULT_FOLDER
   2. Project config file   .visioncurator.json  {"library_root": ..., "default_folder": ...}
-  3. Built-in fallback     the canonical Canon 5D2 scratch library
+  3. Built-in fallback     the author's default library path
 """
 
 import json

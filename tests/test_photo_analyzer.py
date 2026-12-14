@@ -8,6 +8,7 @@ from src.core.photo_analyzer import (
     NumpyEncoder,
     analyze_photo,
     calculate_tqi_score,
+    get_exif_info,
     load_folder_db,
     save_folder_db,
 )
@@ -40,6 +41,13 @@ def test_blurred_frame_scores_below_sharp_frame(tmp_path):
     assert soft_res["effectiveSharpness"] < sharp_res["effectiveSharpness"]
 
 
+def test_frame_without_exif_does_not_invent_a_camera(tmp_path):
+    """Regression: the fallback used to report "Canon EOS 5D Mark II" for every body."""
+    path = _write_gray(tmp_path / "no_exif.JPG", _checkerboard())
+
+    assert get_exif_info(path)["camera"] == "Unknown"
+
+
 def test_unreadable_file_degrades_to_error_report(tmp_path):
     broken = tmp_path / "broken.JPG"
     broken.write_bytes(b"this is not a jpeg")
@@ -50,6 +58,7 @@ def test_unreadable_file_degrades_to_error_report(tmp_path):
     assert res["tqi"] == 0
     assert res["stars"] == 1
     assert res["isQualityPass"] is False
+    assert res["exif"]["camera"] == "Unknown"
 
 
 def test_tqi_score_stays_inside_percentage_bounds():

@@ -43,7 +43,7 @@ class MainWindow(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("⚡ VisionCurator AI - Canon 5D Mark II Photo Studio")
+        self.title("⚡ VisionCurator AI - Photo Curation Studio")
         self.geometry("1400 x 880")
         self.minsize(1080, 720)
         self.configure(fg_color="#0F172A")
@@ -337,7 +337,7 @@ class MainWindow(ctk.CTk):
                 {
                     "baseName": p["baseName"],
                     "title": f"Masterpiece {p['baseName']}",
-                    "category": "Canon 5D Mark II Photography",
+                    "category": "Photography",
                     "composition": p.get("composition", {}).get("description", "Natural Composition"),
                     "lighting": f"Lighting {p.get('exposureStatus')}",
                     "reason": "Top curated selection by AI Vision."

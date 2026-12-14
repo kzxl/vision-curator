@@ -1,6 +1,6 @@
 """
-app_desktop.py - Entry Point ứng dụng Desktop App (Canon 5D M2 AI Studio)
-Khởi chạy giao diện Modular CustomTkinter Desktop UI.
+app_desktop.py - Entry point for the VisionCurator AI desktop studio (CustomTkinter UI).
+Launches the modular CustomTkinter desktop UI.
 """
 
 import sys

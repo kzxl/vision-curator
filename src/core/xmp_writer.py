@@ -13,7 +13,7 @@ XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Antigravity AI Cu
     xmlns:dc="http://purl.org/dc/elements/1.1/"
    xmp:Rating="{stars}"
    xmp:Label="{label}"
-   xmp:CreatorTool="VisionCurator AI - Canon 5D Mark II Studio">
+   xmp:CreatorTool="VisionCurator AI - Photo Curation Studio">
    <dc:subject>
     <rdf:Bag>
 {tags_rdf}
@@ -40,7 +40,7 @@ def write_adobe_xmp_sidecar(image_path, stars=5, tags=None, description="", labe
     xmp_path = f"{base_path}.xmp"
 
     if tags is None:
-        tags = ["VisionCurator_AI", "Canon_5D_Mark_II"]
+        tags = ["VisionCurator_AI", "AI_Curated"]
 
     tags_rdf_lines = [f"     <rdf:li>{tag}</rdf:li>" for tag in tags]
     tags_rdf_str = "\n".join(tags_rdf_lines)

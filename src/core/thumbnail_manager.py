@@ -1,5 +1,5 @@
 """
-src/core/thumbnail_manager.py - Bộ Quản Lý Cache Thumbnail Đa Luồng & Hỗ Trợ Đọc RAW Canon 5D Mark II (.CR2)
+src/core/thumbnail_manager.py - Multi-threaded thumbnail cache manager with embedded-preview support for Canon RAW (.CR2/.CR3)
 Tự động trích xuất JPEG preview nhúng từ .CR2 và tạo bộ nhớ đệm đa tầng (RAM + Disk) siêu tốc.
 """
 
@@ -36,7 +36,7 @@ def get_thumbnail_file_path(image_path):
     return os.path.join(thumb_dir, thumb_filename)
 
 def extract_jpeg_from_cr2(cr2_path):
-    """Trích xuất JPEG preview nhúng từ file Canon RAW .CR2 trong 0.005s"""
+    """Extract the embedded JPEG preview from a Canon RAW file in about 5ms"""
     try:
         with open(cr2_path, "rb") as f:
             data = f.read(8 * 1024 * 1024) # Đọc 8MB đầu (đủ chứa toàn bộ embedded preview)
