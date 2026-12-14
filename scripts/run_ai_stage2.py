@@ -8,9 +8,14 @@ import sys
 import os
 import argparse
 
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8')
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from scripts.ai_stage2_curator import process_ai_selection
+from src.core.ai_stage2_curator import process_ai_selection
 
 def main():
     parser = argparse.ArgumentParser(description="Stage 2: AI Vision Fine Curation & Visual Art Critique")
