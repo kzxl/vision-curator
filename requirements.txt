@@ -4,4 +4,4 @@ ultralytics>=8.0.0
 exifread>=3.0.0
 imagehash>=4.3.0
 Pillow>=10.0.0
-numpy>=1.24.0
+numpy>=2.0.0  # np.bitwise_count, used by the packed dHash clustering

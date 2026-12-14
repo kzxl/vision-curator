@@ -51,7 +51,7 @@ Three rules keep this graph honest:
 | `thresholds.py` | Name every scoring band, bonus and cut-off the photographer tunes | `SHARPNESS_BLURRY_BELOW`, `NOISE_HIGH_ABOVE`, `TQI_BASE`, `STARS_FIVE_TQI_MIN`, `DUPLICATE_DISTANCE_MAX`, `STAGE2_TQI_MIN` |
 | `image_stats.py` | Reduce a whole frame without materialising a float64 copy of it | `means`, `stddev`, `percentiles` |
 | `photo_analyzer.py` | Per-frame technical analysis, TQI scoring, per-folder result cache | `analyze_photo`, `analyze_photos_batch_parallel`, `get_exif_info`, `load_folder_db`, `save_folder_db` |
-| `photo_deduplicator.py` | 64-bit dHash clustering, best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
+| `photo_deduplicator.py` | 64-bit dHash clustering (hashes packed into `uint64`, one popcount per seed), best-shot selection | `compute_dhash`, `hamming_distance`, `deduplicate_photos` |
 | `photo_exporter.py` | RAW+JPG discovery, filtered export, Lightroom sidecars, Markdown report | `scan_photo_pairs`, `export_filtered_photos`, `export_organized_photos` |
 | `ai_stage2_curator.py` | YOLOv8 subject detection, visual critique, `AISelect` promotion | `detect_ai_objects`, `generate_dynamic_visual_critique`, `process_ai_selection` |
 | `nima_aesthetic_engine.py` | Aesthetic score 1.0–10.0 from colour, composition, purity, exposure | `evaluate_nima_aesthetic_score` |

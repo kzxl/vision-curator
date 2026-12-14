@@ -5,6 +5,7 @@ src/core/photo_deduplicator.py - Lõi phát hiện ảnh trùng lặp & Phân nh
 import os
 from PIL import Image
 import imagehash
+import numpy as np
 
 from src.core import thresholds
 
@@ -23,6 +24,30 @@ def hamming_distance(hash1, hash2):
         return 999
     return hash1 - hash2
 
+def _pack_hashes(photo_hashes):
+    """
+    Pack every dHash into one uint64 and list the photos that actually have one.
+
+    Bit order is free here: Hamming distance counts differing bits, so any fixed
+    packing gives the same result as subtracting two ImageHash objects. Tests pin the
+    two against each other.
+    """
+    packed = np.zeros(len(photo_hashes), dtype=np.uint64)
+    valid = []
+    for i, photo in enumerate(photo_hashes):
+        dh = photo["dHash"]
+        if dh is None:
+            continue
+        bits = np.asarray(dh.hash, dtype=np.bool_).ravel()
+        packed[i] = np.packbits(bits, bitorder="little").view("<u8")[0]
+        valid.append(i)
+    return packed, np.array(valid, dtype=np.int64)
+
+def _close_ahead(packed, valid, seed_offset, index, threshold_distance):
+    """Indices after `index` whose dHash is within `threshold_distance` bits of it."""
+    tail = valid[seed_offset[index]:]
+    return tail[np.bitwise_count(packed[tail] ^ packed[index]) <= threshold_distance]
+
 def deduplicate_photos(photos_list, threshold_distance=thresholds.DUPLICATE_DISTANCE_MAX):
     """Gom nhóm danh sách ảnh dựa trên dHash chuẩn và điểm số chất lượng"""
     photo_hashes = []
@@ -33,26 +58,27 @@ def deduplicate_photos(photos_list, threshold_distance=thresholds.DUPLICATE_DIST
             "dHash": dh
         })
 
+    packed, valid = _pack_hashes(photo_hashes)
+    seed_offset = np.searchsorted(valid, np.arange(len(photo_hashes)), side="right")
+
     visited = set()
     clusters = []
     duplicates = []
     best_shots = []
 
-    for i in range(len(photo_hashes)):
-        photo = photo_hashes[i]
+    for i, photo in enumerate(photo_hashes):
         if photo["fileName"] in visited:
             continue
 
         current_cluster = [photo]
         visited.add(photo["fileName"])
 
-        for j in range(i + 1, len(photo_hashes)):
-            candidate = photo_hashes[j]
-            if candidate["fileName"] in visited:
-                continue
-
-            dist = hamming_distance(photo["dHash"], candidate["dHash"])
-            if dist <= threshold_distance:
+        # A frame without a dHash matches nothing, so it only ever seeds a singleton cluster.
+        if photo["dHash"] is not None:
+            for j in _close_ahead(packed, valid, seed_offset, i, threshold_distance):
+                candidate = photo_hashes[j]
+                if candidate["fileName"] in visited:
+                    continue
                 current_cluster.append(candidate)
                 visited.add(candidate["fileName"])
 
